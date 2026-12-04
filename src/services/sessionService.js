@@ -1,108 +1,106 @@
-import {
-  collection,
-  addDoc,
-  doc,
-  updateDoc,
-  onSnapshot,
-  query,
-  where,
-  serverTimestamp
-} from 'firebase/firestore';
-import { db } from '../../firebase/firebase-config';
-import { serializeDoc } from '../utils/firestore';
-import { studentService } from './studentService';
+import { apiRequest } from './apiClient.js';
+import { normalizeEntry, studentService } from './studentService.js';
 
-const SESSIONS_COLLECTION = 'sessions';
-const ENTRIES_COLLECTION = 'weeklyEntries';
+const sessionBatchMap = new Map();
+const LIVE_POLL_INTERVAL_MS = 5000;
+
+export function normalizeSession(session) {
+  if (!session) return null;
+  return {
+    ...session,
+    id: String(session._id || session.id),
+  };
+}
 
 /**
- * Service for managing live session lifecycle and weekly entry writes.
+ * Service for managing live session lifecycle and weekly entry writes via Express REST API.
  * @module sessionService
  */
 export const sessionService = {
   /**
-   * Create a new live session document in Firestore.
-   * Sets status to 'active' and records startedAt timestamp.
+   * Create a new live session.
    * @param {string} batchId
-   * @param {string} ownerId
+   * @param {string} _ownerId - Ignored on client; server records req.user._id.
    * @param {number} week - The current week number (from batch.currentWeek)
-   * @returns {Promise<{id: string, batchId: string, ownerId: string, week: number, status: string}>}
    */
-  createSession: async (batchId, ownerId, week) => {
-    try {
-      const docRef = await addDoc(collection(db, SESSIONS_COLLECTION), {
-        batchId,
-        ownerId,
-        week,
-        status: 'active',
-        startedAt: serverTimestamp(),
-        endedAt: null,
-        schemaVersion: 1
-      });
-      return { id: docRef.id, batchId, ownerId, week, status: 'active' };
-    } catch (error) {
-      console.error('Error creating session:', error);
-      throw error;
+  createSession: async (batchId, _ownerId, week) => {
+    const data = await apiRequest(`/api/batches/${batchId}/sessions`, {
+      method: 'POST',
+      body: { week },
+    });
+    const session = normalizeSession(data.session);
+    if (session?.id) {
+      sessionBatchMap.set(session.id, batchId);
     }
+    return session;
   },
 
   /**
-   * Mark a session as completed and write endedAt timestamp.
+   * Mark a session as completed/stopped and persist endedAt timestamp.
    * @param {string} sessionId
    * @param {'completed'|'stopped'} status
+   * @param {string} [batchId]
    */
-  endSession: async (sessionId, status = 'completed') => {
-    try {
-      const sessionRef = doc(db, SESSIONS_COLLECTION, sessionId);
-      await updateDoc(sessionRef, {
-        status,
-        endedAt: serverTimestamp()
-      });
-    } catch (error) {
-      console.error('Error ending session:', error);
-      throw error;
-    }
+  endSession: async (sessionId, status = 'completed', batchId) => {
+    const resolvedBatchId =
+      batchId ||
+      sessionBatchMap.get(sessionId) ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('activeBatchId') : null);
+
+    const data = await apiRequest(
+      `/api/batches/${resolvedBatchId}/sessions/${sessionId}/complete`,
+      {
+        method: 'PATCH',
+        body: { status },
+      }
+    );
+    return normalizeSession(data.session);
   },
 
   /**
    * Write a weekly performance entry for a student, tagged with the active sessionId.
    * Delegates to studentService.addWeeklyEntry so all entry schema stays in one place.
-   * @param {string} batchId
-   * @param {string} studentId
-   * @param {number} week
-   * @param {string} sessionId - ID of the active session (stored on the entry)
-   * @param {Object} ratingData - { rating: string, isStarMoment: boolean, feedback: string }
    */
   addWeeklyEntry: async (batchId, studentId, week, sessionId, ratingData) => {
     return studentService.addWeeklyEntry(batchId, studentId, week, {
       ...ratingData,
-      sessionId
+      sessionId,
     });
   },
 
   /**
-   * Subscribe to real-time weekly entries for a batch's current week.
+   * Poll weekly entries for a batch's current week every 5 seconds.
    * Returns an unsubscribe function — call it on component unmount.
    * @param {string} batchId
    * @param {number} week
-   * @param {function(Array): void} callback - Called with array of entry objects on every update
-   * @returns {function} unsubscribe - Call to stop listening
+   * @param {function(Array): void} callback
+   * @returns {function} unsubscribe
    */
   getSessionEntriesLive: (batchId, week, callback) => {
-    const q = query(
-      collection(db, ENTRIES_COLLECTION),
-      where('batchId', '==', batchId),
-      where('week', '==', week)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const entries = snapshot.docs.map(d => serializeDoc({ id: d.id, ...d.data() }));
-        callback(entries);
-      },
-      (error) => {
-        console.error('Real-time entries listener error:', error);
+    let cancelled = false;
+
+    const fetchEntries = async () => {
+      try {
+        const data = await apiRequest(
+          `/api/batches/${batchId}/weekly-entries?week=${encodeURIComponent(week)}`
+        );
+        if (!cancelled) {
+          const entries = (data.entries || []).map(normalizeEntry);
+          callback(entries);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Live entries polling error:', error);
+        }
       }
-    );
-  }
+    };
+
+    fetchEntries();
+    const timer = setInterval(fetchEntries, LIVE_POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  },
 };

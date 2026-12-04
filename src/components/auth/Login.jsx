@@ -3,9 +3,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2 } from "lucide-react";
 import { signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
-import { auth, db, googleProvider } from "../../../firebase/firebase-config";
+import { auth, googleProvider } from "../../../firebase/firebase-config";
 import { setUser, setLoading, setError } from "../../store/authSlice";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { apiRequest } from "../../services/apiClient";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -20,25 +20,20 @@ const Login = () => {
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const u = result.user;
-      const profileRef = doc(db, "users", u.uid);
-      const profileDoc = await getDoc(profileRef);
-      const profile = profileDoc.exists() ? profileDoc.data() : null;
-      if (!profileDoc.exists()) {
-        await setDoc(profileRef, {
-          role: "trainer",
-          name: u.displayName || u.email,
-          email: u.email,
-          createdAt: new Date().toISOString(),
-        });
-      }
+      const token = await u.getIdToken();
+      const meData = await apiRequest("/api/auth/me", { token });
+      const backendUser = meData?.user || meData || null;
       dispatch(
         setUser({
+          id: backendUser?._id || backendUser?.id || null,
           uid: u.uid,
-          email: u.email,
-          name: u.displayName,
-          photoURL: u.photoURL,
-          role: profile?.role || "trainer",
-          profile: profile || null,
+          email: backendUser?.email || u.email,
+          name: backendUser?.name || u.displayName || u.email,
+          photoURL: u.photoURL || null,
+          role: backendUser?.role || "trainer",
+          assignedBatchIds: backendUser?.assignedBatchIds || [],
+          isActive: backendUser?.isActive ?? true,
+          profile: backendUser || null,
         }),
       );
       navigate("/");
@@ -53,16 +48,20 @@ const Login = () => {
     try {
       const result = await signInWithEmailAndPassword(auth, email, password);
       const u = result.user;
-      const profileRef = doc(db, "users", u.uid);
-      const profileDoc = await getDoc(profileRef);
-      const profile = profileDoc.exists() ? profileDoc.data() : null;
+      const token = await u.getIdToken();
+      const meData = await apiRequest("/api/auth/me", { token });
+      const backendUser = meData?.user || meData || null;
       dispatch(
         setUser({
+          id: backendUser?._id || backendUser?.id || null,
           uid: u.uid,
-          email: u.email,
-          name: u.displayName,
-          role: profile?.role || "trainer",
-          profile,
+          email: backendUser?.email || u.email,
+          name: backendUser?.name || u.displayName || u.email,
+          photoURL: u.photoURL || null,
+          role: backendUser?.role || "trainer",
+          assignedBatchIds: backendUser?.assignedBatchIds || [],
+          isActive: backendUser?.isActive ?? true,
+          profile: backendUser || null,
         }),
       );
       navigate("/");

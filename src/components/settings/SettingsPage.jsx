@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { CheckCircle2, Loader2, Save, ShieldCheck } from "lucide-react";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { db } from "../../../firebase/firebase-config";
 import {
   setConfig,
   setConfigLoading,
   setConfigError,
 } from "../../store/settingsSlice";
 import { settingsService } from "../../services/settingsService";
-import { batchService } from "../../services/batchService";
+import { adminService } from "../../services/adminService";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
 
 const SettingsPage = () => {
@@ -20,7 +18,6 @@ const SettingsPage = () => {
   const [saving, setSaving] = useState(false);
   const [managers, setManagers] = useState([]);
   const [allBatches, setAllBatches] = useState([]);
-  const [accessRecords, setAccessRecords] = useState([]);
   const [accessLoading, setAccessLoading] = useState(false);
 
   const isAdmin = user?.role === "admin";
@@ -49,22 +46,23 @@ const SettingsPage = () => {
     const loadAccessMatrix = async () => {
       setAccessLoading(true);
       try {
-        const [managerSnapshot, batchList, accessList] = await Promise.all([
-          getDocs(
-            query(collection(db, "users"), where("role", "==", "manager")),
-          ),
-          batchService.getAllBatches(),
-          batchService.getAllBatchAccess(),
+        const [managerList, batchList] = await Promise.all([
+          adminService.listUsers({ role: "manager" }),
+          adminService.listBatches(),
         ]);
 
         setManagers(
-          managerSnapshot.docs.map((docSnap) => ({
-            id: docSnap.id,
-            ...docSnap.data(),
+          (managerList || []).map((manager) => ({
+            ...manager,
+            id: String(manager._id || manager.id),
           })),
         );
-        setAllBatches(batchList);
-        setAccessRecords(accessList);
+        setAllBatches(
+          (batchList || []).map((batch) => ({
+            ...batch,
+            id: String(batch._id || batch.id),
+          })),
+        );
       } catch (error) {
         console.error("Unable to load access matrix", error);
       } finally {
@@ -77,16 +75,12 @@ const SettingsPage = () => {
 
   const assignedBatchIdsByManager = useMemo(() => {
     return Object.fromEntries(
-      managers.map((manager) => {
-        const ids = accessRecords
-          .filter(
-            (item) => item.managerUid === manager.id && item.isActive !== false,
-          )
-          .map((item) => item.batchId);
-        return [manager.id, new Set(ids)];
-      }),
+      managers.map((manager) => [
+        manager.id,
+        new Set((manager.assignedBatchIds || []).map(String)),
+      ]),
     );
-  }, [managers, accessRecords]);
+  }, [managers]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -117,19 +111,29 @@ const SettingsPage = () => {
     );
   };
 
-  const toggleAccess = async (managerUid, batchId) => {
+  const toggleAccess = async (managerId, batchId) => {
     if (!isAdmin) return;
 
-    const hasAccess = assignedBatchIdsByManager[managerUid]?.has(batchId);
-    try {
-      if (hasAccess) {
-        await batchService.removeBatchAccess(managerUid, batchId);
-      } else {
-        await batchService.addBatchAccess(managerUid, batchId, user.uid);
-      }
+    const manager = managers.find((m) => m.id === managerId);
+    if (!manager) return;
 
-      const nextAccess = await batchService.getAllBatchAccess();
-      setAccessRecords(nextAccess);
+    const currentIds = (manager.assignedBatchIds || []).map(String);
+    const hasAccess = currentIds.includes(String(batchId));
+    const nextBatchIds = hasAccess
+      ? currentIds.filter((id) => id !== String(batchId))
+      : [...currentIds, String(batchId)];
+
+    try {
+      const updatedUser = await adminService.updateUser(managerId, {
+        assignedBatchIds: nextBatchIds,
+      });
+      const normalizedUpdated = {
+        ...updatedUser,
+        id: String(updatedUser?._id || updatedUser?.id || managerId),
+      };
+      setManagers((prev) =>
+        prev.map((m) => (m.id === managerId ? normalizedUpdated : m)),
+      );
     } catch (error) {
       console.error("Unable to update manager access", error);
     }

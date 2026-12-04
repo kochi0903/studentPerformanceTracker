@@ -14,6 +14,7 @@ import {
   Keyboard,
   ChevronRight,
   Plus,
+  ShieldCheck,
 } from "lucide-react";
 import { signOut } from "firebase/auth";
 import { auth } from "../../../firebase/firebase-config";
@@ -24,6 +25,12 @@ import KeyboardShortcutsHelp from "../common/KeyboardShortcutsHelp";
 import CreateBatchModal from "../batch/CreateBatchModal";
 import { batchService } from "../../services/batchService";
 import { setBatches, setLoading, setError } from "../../store/batchSlice";
+import {
+  canManageUsers,
+  canCreateBatch,
+  ROLE_LABELS,
+  normalizeRole,
+} from "../../utils/accessRules";
 
 /* ── Sidebar navigation link ─────────────────────────── */
 const SidebarLink = ({ to, icon: Icon, label, badge, onClick }) => {
@@ -178,19 +185,29 @@ const SidebarContent = ({
           Management
         </p>
         <div className="space-y-0.5">
+          {canManageUsers(user) && (
+            <SidebarLink
+              to="/admin/users"
+              icon={ShieldCheck}
+              label="User & Batch Access"
+              onClick={closeMobileMenu}
+            />
+          )}
           <SidebarLink
             to="/settings"
             icon={Settings}
             label="Settings"
             onClick={closeMobileMenu}
           />
-          <button
-            onClick={onCreateBatch}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors duration-150 cursor-pointer"
-          >
-            <Plus size={18} className="text-indigo-500" />
-            <span className="text-sm font-medium">New Batch</span>
-          </button>
+          {canCreateBatch(user) && (
+            <button
+              onClick={onCreateBatch}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors duration-150 cursor-pointer"
+            >
+              <Plus size={18} className="text-indigo-500" />
+              <span className="text-sm font-medium">New Batch</span>
+            </button>
+          )}
         </div>
       </div>
     </nav>
@@ -217,9 +234,14 @@ const SidebarContent = ({
           {user?.name?.[0] || "T"}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-gray-900 truncate">
-            {user?.name || "Trainer"}
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-xs font-semibold text-gray-900 truncate">
+              {user?.name || "Trainer"}
+            </p>
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 flex-shrink-0">
+              {ROLE_LABELS[normalizeRole(user)]}
+            </span>
+          </div>
           <p className="text-[11px] text-gray-400 truncate">{user?.email}</p>
         </div>
       </div>

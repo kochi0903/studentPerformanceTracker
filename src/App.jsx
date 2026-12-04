@@ -4,13 +4,12 @@ import {
   Routes,
   Route,
   Navigate,
+  useParams,
 } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase/firebase-config";
-import { setUser, setLoading } from "./store/authSlice";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase/firebase-config";
+import { setUser } from "./store/authSlice";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
 import Dashboard from "./components/dashboard/Dashboard";
@@ -20,6 +19,13 @@ import StudentList from "./components/student/StudentList";
 import LiveSession from "./components/live/LiveSession";
 import SettingsPage from "./components/settings/SettingsPage";
 import AttendancePage from "./components/batch/AttendancePage";
+import AdminUsersPage from "./components/admin/AdminUsersPage";
+import { apiRequest } from "./services/apiClient";
+import {
+  canManageUsers,
+  canMarkAttendance,
+  canRunLiveSession,
+} from "./utils/accessRules";
 import { Loader2 } from "lucide-react";
 
 const FullPageLoader = () => (
@@ -28,10 +34,14 @@ const FullPageLoader = () => (
   </div>
 );
 
-const ProtectedRoute = ({ children, theaterMode = false }) => {
+const ProtectedRoute = ({ children, theaterMode = false, allowedCheck = null }) => {
   const { user, loading } = useSelector((state) => state.auth);
+  const { batchId } = useParams();
   if (loading) return <FullPageLoader />;
   if (!user) return <Navigate to="/login" replace />;
+  if (allowedCheck && !allowedCheck(user, batchId)) {
+    return <Navigate to="/" replace />;
+  }
   return <AppLayout theaterMode={theaterMode}>{children}</AppLayout>;
 };
 
@@ -42,23 +52,30 @@ function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        let profile = null;
+        let backendUser = null;
+
         try {
-          const profileRef = doc(db, "users", user.uid);
-          const profileDoc = await getDoc(profileRef);
-          profile = profileDoc.exists() ? profileDoc.data() : null;
+          const token = await user.getIdToken();
+          const meData = await apiRequest("/api/auth/me", { token });
+          backendUser = meData?.user || meData || null;
         } catch (err) {
           console.error("Unable to load profile", err);
         }
 
+        const resolvedRole = backendUser?.role || "trainer";
+        const resolvedBatchIds = backendUser?.assignedBatchIds || [];
+
         dispatch(
           setUser({
+            id: backendUser?._id || backendUser?.id || null,
             uid: user.uid,
-            email: user.email,
-            name: user.displayName,
+            email: backendUser?.email || user.email,
+            name: backendUser?.name || user.displayName,
             photoURL: user.photoURL,
-            role: profile?.role || "trainer",
-            profile: profile || null,
+            role: resolvedRole,
+            assignedBatchIds: resolvedBatchIds,
+            isActive: backendUser?.isActive ?? true,
+            profile: backendUser || null,
           }),
         );
       } else {
@@ -109,9 +126,17 @@ function App() {
           }
         />
         <Route
+          path="/admin/users"
+          element={
+            <ProtectedRoute allowedCheck={canManageUsers}>
+              <AdminUsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/attendance/:batchId"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedCheck={canMarkAttendance}>
               <AttendancePage />
             </ProtectedRoute>
           }
@@ -119,7 +144,7 @@ function App() {
         <Route
           path="/live/:batchId"
           element={
-            <ProtectedRoute theaterMode={true}>
+            <ProtectedRoute theaterMode={true} allowedCheck={canRunLiveSession}>
               <LiveSession />
             </ProtectedRoute>
           }

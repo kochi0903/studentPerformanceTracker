@@ -11,9 +11,9 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth, db } from "../../../firebase/firebase-config";
+import { auth } from "../../../firebase/firebase-config";
 import { setUser, setLoading, setError } from "../../store/authSlice";
-import { doc, setDoc } from "firebase/firestore";
+import { apiRequest } from "../../services/apiClient";
 
 const Signup = () => {
   const [name, setName] = useState("");
@@ -35,20 +35,20 @@ const Signup = () => {
       );
       const u = result.user;
       await updateProfile(u, { displayName: name });
-      const profileRef = doc(db, "users", u.uid);
-      await setDoc(profileRef, {
-        role: "trainer",
-        name,
-        email,
-        createdAt: new Date().toISOString(),
-      });
+      const token = await u.getIdToken();
+      const meData = await apiRequest("/api/auth/me", { token });
+      const backendUser = meData?.user || meData || null;
       dispatch(
         setUser({
+          id: backendUser?._id || backendUser?.id || null,
           uid: u.uid,
-          email: u.email,
-          name,
-          role: "trainer",
-          profile: { role: "trainer", name, email },
+          email: backendUser?.email || u.email,
+          name: backendUser?.name || u.displayName || name,
+          photoURL: u.photoURL || null,
+          role: backendUser?.role || "trainer",
+          assignedBatchIds: backendUser?.assignedBatchIds || [],
+          isActive: backendUser?.isActive ?? true,
+          profile: backendUser || null,
         }),
       );
       navigate("/");

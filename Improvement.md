@@ -38,68 +38,8 @@ Make batch onboarding faster by allowing trainers to create a new batch using an
 
 ---
 
-## 2. Day-wise Student Information for Client Presentation
 
-### Goal
-
-Provide a structured day-wise report of each student so trainers can share batch progress with clients in an Excel-friendly format.
-
-### Proposed Functionality
-
-- Create a batch-wise report showing student performance day by day.
-- Include important information such as:
-  - attendance status
-  - rating for the day
-  - notes or observations
-  - progress trend across days
-- Export the report in Excel format for easy sharing.
-- Allow filtering by batch, week, date, or student.
-
-### Expected Benefit
-
-- Makes trainer reporting more professional and organized
-- Helps clients understand student progress over time
-- Improves transparency for batch performance reviews
-
-### Suggested Acceptance Criteria
-
-- A trainer can generate a day-wise summary for a selected batch.
-- The report includes student-level performance details.
-- The report can be exported as Excel.
-- The data is easy to understand and present to clients.
-
----
-
-## 3. Live Session Timer with Sound Effect
-
-### Goal
-
-Improve the live coding session experience by adding a timer that helps trainers manage session flow more effectively.
-
-### Proposed Functionality
-
-- Add a countdown timer for each live code session.
-- Allow the trainer to start, pause, resume, and reset the timer.
-- Show a visible countdown display on the screen.
-- Play a sound alert when the timer ends.
-- Optionally allow the trainer to choose a timer duration before the session begins.
-
-### Expected Benefit
-
-- Keeps sessions structured and time-bound
-- Helps trainers manage discussion and feedback efficiently
-- Adds better engagement during live sessions
-
-### Suggested Acceptance Criteria
-
-- A timer can be started and stopped from the live session screen.
-- The countdown is clearly visible to the trainer.
-- A sound effect plays when the timer reaches zero.
-- Timer state is reset correctly when a new session starts.
-
----
-
-## 4. Student-wise Weekly and MS Data Analysis
+## 2. Student-wise Weekly and MS Data Analysis
 
 ### Goal
 
