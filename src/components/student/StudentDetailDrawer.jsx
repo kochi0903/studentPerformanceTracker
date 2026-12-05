@@ -1,4 +1,5 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   X,
   TrendingUp,
@@ -8,6 +9,7 @@ import {
   History,
   ShieldCheck,
   Loader2,
+  BarChart3,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSelector } from "react-redux";
@@ -18,6 +20,7 @@ import {
 } from "../../utils/accessRules";
 import { isAssociateActive } from "../../utils/lifecycleFilters";
 import { studentService } from "../../services/studentService";
+import AssociateSummaryView from "./AssociateSummaryView";
 
 const STATUS_BADGE_STYLES = {
   Active: "bg-emerald-100 text-emerald-700",
@@ -92,9 +95,15 @@ const StudentDetailDrawer = ({
   onRate,
   onStatusUpdated,
 }) => {
+  const navigate = useNavigate();
   const user = useSelector((state) => state.auth.user);
   const { config } = useSelector((state) => state.settings);
   const ratingRules = useMemo(() => normalizeRatingRules(config), [config]);
+
+  const [activeTab, setActiveTab] = useState("journey");
+  const [summaryData, setSummaryData] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState(null);
   const studentEntries = useMemo(() => {
     return entries
       .filter((e) => e.studentId === student?.id)
@@ -124,7 +133,32 @@ const StudentDetailDrawer = ({
     setMilestoneCode(activeBatch?.currentMilestone || enabledMilestones[0] || "MS-01");
     setStatusReason("");
     setStatusError(null);
+    setSummaryData(null);
+    setSummaryError(null);
   }, [student?.id, student?.status, activeBatch?.currentMilestone, enabledMilestones]);
+
+  const loadSummary = useCallback(async () => {
+    if (!activeBatch?.id || !student?.id) return;
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      const data = await studentService.getAssociateSummary(
+        activeBatch.id,
+        student.id,
+      );
+      setSummaryData(data);
+    } catch (err) {
+      setSummaryError(err.message || "Failed to load associate summary");
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [activeBatch?.id, student?.id]);
+
+  useEffect(() => {
+    if (isOpen && activeTab === "summary" && activeBatch?.id && student?.id) {
+      loadSummary();
+    }
+  }, [isOpen, activeTab, activeBatch?.id, student?.id, loadSummary]);
 
   const canChangeStatus = Boolean(
     activeBatch?.id &&
@@ -195,7 +229,7 @@ const StudentDetailDrawer = ({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "tween", duration: 0.22 }}
-            className="fixed top-0 right-0 bottom-0 w-full max-w-md bg-white border-l border-gray-200 shadow-2xl z-[200] flex flex-col"
+            className="fixed top-0 right-0 bottom-0 w-full max-w-lg bg-white border-l border-gray-200 shadow-2xl z-[200] flex flex-col"
           >
             {/* Header */}
             <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
@@ -230,8 +264,52 @@ const StudentDetailDrawer = ({
               </button>
             </div>
 
+            {/* Tab Switcher */}
+            <div className="px-6 pt-3 border-b border-gray-100 flex gap-2 bg-gray-50/60">
+              <button
+                type="button"
+                onClick={() => setActiveTab("journey")}
+                className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === "journey"
+                    ? "border-indigo-600 text-indigo-700"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                <TrendingUp size={13} /> Journey & Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("summary")}
+                className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === "summary"
+                    ? "border-indigo-600 text-indigo-700"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                <BarChart3 size={13} /> Batch Summary
+              </button>
+            </div>
+
             {/* Content */}
             <div className="flex-1 overflow-y-auto px-6 py-6 space-y-8">
+              {activeTab === "summary" ? (
+                <AssociateSummaryView
+                  summary={summaryData}
+                  loading={summaryLoading}
+                  error={summaryError}
+                  compact={true}
+                  onRetry={loadSummary}
+                  onOpenFullReport={
+                    activeBatch?.id
+                      ? () => {
+                          onClose?.();
+                          navigate(`/summary/${activeBatch.id}/${student.id}`);
+                        }
+                      : undefined
+                  }
+                />
+              ) : (
+                <>
               {/* Performance timeline */}
               <DrawerSection icon={TrendingUp} title="Performance Journey">
                 <div className="bg-gray-50 rounded-xl p-5 border border-gray-100">
@@ -435,6 +513,8 @@ const StudentDetailDrawer = ({
                   )}
                 </div>
               </DrawerSection>
+                </>
+              )}
             </div>
 
             {/* Footer */}

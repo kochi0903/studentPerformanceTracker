@@ -19,12 +19,14 @@ import StudentList from "./components/student/StudentList";
 import LiveSession from "./components/live/LiveSession";
 import SettingsPage from "./components/settings/SettingsPage";
 import AttendancePage from "./components/batch/AttendancePage";
+import AssessmentsPage from "./components/assessment/AssessmentsPage";
+import AssociateSummaryPage from "./components/student/AssociateSummaryPage";
 import AdminUsersPage from "./components/admin/AdminUsersPage";
 import { apiRequest } from "./services/apiClient";
 import {
   canManageUsers,
-  canMarkAttendance,
   canRunLiveSession,
+  canViewBatch,
 } from "./utils/accessRules";
 import { Loader2 } from "lucide-react";
 
@@ -126,6 +128,14 @@ function App() {
           }
         />
         <Route
+          path="/assessments"
+          element={
+            <ProtectedRoute>
+              <AssessmentsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/admin/users"
           element={
             <ProtectedRoute allowedCheck={canManageUsers}>
@@ -136,7 +146,7 @@ function App() {
         <Route
           path="/attendance/:batchId"
           element={
-            <ProtectedRoute allowedCheck={canMarkAttendance}>
+            <ProtectedRoute allowedCheck={canViewBatch}>
               <AttendancePage />
             </ProtectedRoute>
           }
@@ -146,6 +156,14 @@ function App() {
           element={
             <ProtectedRoute theaterMode={true} allowedCheck={canRunLiveSession}>
               <LiveSession />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/summary/:batchId/:associateId"
+          element={
+            <ProtectedRoute allowedCheck={canViewBatch}>
+              <AssociateSummaryPage />
             </ProtectedRoute>
           }
         />

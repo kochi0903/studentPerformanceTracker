@@ -16,7 +16,6 @@ const assessmentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Batch',
       required: true,
-      index: true,
     },
     title: {
       type: String,
@@ -60,6 +59,9 @@ const assessmentSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+assessmentSchema.index({ batchId: 1, category: 1, date: -1 });
+assessmentSchema.index({ batchId: 1, milestoneCode: 1 });
 
 const Assessment =
   mongoose.models.Assessment || mongoose.model('Assessment', assessmentSchema);

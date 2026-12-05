@@ -6,7 +6,6 @@ const scoreEntrySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Batch',
       required: true,
-      index: true,
     },
     assessmentId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -37,6 +36,26 @@ const scoreEntrySchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    branchName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    reportBatchName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    testDuration: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    testStatus: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     enteredBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -48,6 +67,7 @@ const scoreEntrySchema = new mongoose.Schema(
 );
 
 scoreEntrySchema.index({ assessmentId: 1, associateId: 1 }, { unique: true });
+scoreEntrySchema.index({ batchId: 1, associateId: 1 });
 
 const ScoreEntry =
   mongoose.models.ScoreEntry || mongoose.model('ScoreEntry', scoreEntrySchema);

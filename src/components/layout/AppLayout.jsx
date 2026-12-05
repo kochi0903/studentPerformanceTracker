@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Plus,
   ShieldCheck,
+  ClipboardList,
 } from "lucide-react";
 import { signOut } from "firebase/auth";
 import { auth } from "../../../firebase/firebase-config";
@@ -175,6 +176,12 @@ const SidebarContent = ({
             to="/students"
             icon={Users}
             label="Students"
+            onClick={closeMobileMenu}
+          />
+          <SidebarLink
+            to="/assessments"
+            icon={ClipboardList}
+            label="Assessments"
             onClick={closeMobileMenu}
           />
         </div>

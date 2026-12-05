@@ -150,4 +150,17 @@ export const studentService = {
     );
     return normalizeAssociate(data.associate);
   },
+
+  /**
+   * Fetch batch-relative individual associate summary.
+   * @param {string} batchId
+   * @param {string} associateId
+   */
+  getAssociateSummary: async (batchId, associateId) => {
+    const resolvedBatchId = resolveBatchId(batchId);
+    const data = await apiRequest(
+      `/api/batches/${resolvedBatchId}/associates/${associateId}/summary`
+    );
+    return data?.summary || data;
+  },
 };
