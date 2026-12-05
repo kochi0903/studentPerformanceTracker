@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2 } from "lucide-react";
 import { signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
-import { auth, googleProvider } from "../../../firebase/firebase-config";
+import { auth, googleProvider } from "../../../../server/firebase/firebase-config";
 import { setUser, setLoading, setError } from "../../store/authSlice";
 import { apiRequest } from "../../services/apiClient";
 

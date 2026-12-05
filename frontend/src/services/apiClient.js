@@ -14,7 +14,7 @@ async function resolveAuthToken(explicitToken) {
   if (tokenProvider) {
     return tokenProvider();
   }
-  const { auth } = await import('../../firebase/firebase-config.js');
+  const { auth } = await import('../../../server/firebase/firebase-config.js');
   return auth.currentUser?.getIdToken();
 }
 

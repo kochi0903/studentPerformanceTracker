@@ -18,7 +18,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { signOut } from "firebase/auth";
-import { auth } from "../../../firebase/firebase-config";
+import { auth } from "../../../../server/firebase/firebase-config";
 import { logout } from "../../store/authSlice";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";

@@ -11,7 +11,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth } from "../../../firebase/firebase-config";
+import { auth } from "../../../../server/firebase/firebase-config";
 import { setUser, setLoading, setError } from "../../store/authSlice";
 import { apiRequest } from "../../services/apiClient";
 

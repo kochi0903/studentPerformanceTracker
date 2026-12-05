@@ -8,7 +8,7 @@ import {
 } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase/firebase-config";
+import { auth } from "../../server/firebase/firebase-config";
 import { setUser } from "./store/authSlice";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
