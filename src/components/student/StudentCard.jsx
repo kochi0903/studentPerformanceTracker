@@ -93,9 +93,22 @@ const StudentCard = ({ student, currentRating, trend, flags, onClick, isSelected
       </div>
 
       <div className="mb-6">
-        <h3 className="text-lg font-bold text-slate-900 group-hover:text-blue-600 transition-colors mb-1 truncate">
-          {student.name}
-        </h3>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <h3 className="text-lg font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
+            {student.name}
+          </h3>
+          {student.status && student.status !== 'Active' && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider flex-shrink-0 ${
+                student.status === 'Failed'
+                  ? 'bg-red-100 text-red-700'
+                  : 'bg-amber-100 text-amber-700'
+              }`}
+            >
+              {student.status}
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Current Rating</span>
           <div className="h-px flex-1 bg-slate-50" />

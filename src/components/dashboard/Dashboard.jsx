@@ -35,6 +35,7 @@ import {
   getCurrentRating,
 } from "../../utils/performance";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
+import { normalizeRole } from "../../utils/accessRules";
 import ConfirmationModal from "../common/ConfirmationModal";
 import CreateBatchModal from "../batch/CreateBatchModal";
 
@@ -166,6 +167,43 @@ const Dashboard = () => {
   // Multi-select week filter — defaults to current week
   const [selectedWeeks, setSelectedWeeks] = useState([]);
   const [reportView, setReportView] = useState("week");
+
+  const canSwitchMilestone = useMemo(() => {
+    const role = normalizeRole(user);
+    return role === "admin" || role === "trainer";
+  }, [user]);
+
+  const enabledMilestones = useMemo(() => {
+    const list = Array.isArray(activeBatch?.milestones)
+      ? activeBatch.milestones
+          .filter((m) => m && m.enabled !== false && m.code)
+          .map((m) => m.code)
+      : [];
+    return list.length > 0 ? list : ["MS-01", "MS-02", "MS-03"];
+  }, [activeBatch]);
+
+  const handleMilestoneChange = async (e) => {
+    const nextMilestone = e.target.value;
+    if (!activeBatch || !nextMilestone || nextMilestone === activeBatch.currentMilestone) {
+      return;
+    }
+    dispatch(setBatchLoading(true));
+    try {
+      await batchService.updateBatch(activeBatch.id, {
+        currentMilestone: nextMilestone,
+      });
+      dispatch(
+        updateBatchInStore({
+          id: activeBatch.id,
+          currentMilestone: nextMilestone,
+        }),
+      );
+    } catch (err) {
+      dispatch(setBatchError(err.message));
+    } finally {
+      dispatch(setBatchLoading(false));
+    }
+  };
 
   /* ── Data loading ──────────────────────────────────────────── */
   const loadData = useCallback(
@@ -472,7 +510,27 @@ const Dashboard = () => {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
+              {activeBatch?.currentMilestone || "MS-01"}
+            </span>
+            {canSwitchMilestone && activeBatch && (
+              <select
+                aria-label="Current Milestone"
+                value={activeBatch.currentMilestone || "MS-01"}
+                onChange={handleMilestoneChange}
+                disabled={batchLoading}
+                className="text-xs font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+              >
+                {enabledMilestones.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             <span

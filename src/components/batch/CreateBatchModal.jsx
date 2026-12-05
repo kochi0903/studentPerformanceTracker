@@ -8,6 +8,7 @@ import { addBatch, setLoading, setError } from '../../store/batchSlice';
 const CreateBatchModal = ({ isOpen, onClose }) => {
   const [name, setName]               = useState('');
   const [description, setDescription] = useState('');
+  const [includeMs04, setIncludeMs04] = useState(false);
   const user                          = useSelector((s) => s.auth.user);
   const { loading, error }            = useSelector((s) => s.batch);
   const dispatch                      = useDispatch();
@@ -16,6 +17,7 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
     if (loading) return;
     setName('');
     setDescription('');
+    setIncludeMs04(false);
     onClose();
   };
 
@@ -24,10 +26,15 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
     if (!name.trim()) return;
     dispatch(setLoading(true));
     try {
-      const newBatch = await batchService.createBatch(user.uid, { name: name.trim(), description: description.trim() });
+      const newBatch = await batchService.createBatch(user.uid, {
+        name: name.trim(),
+        description: description.trim(),
+        includeMs04,
+      });
       dispatch(addBatch(newBatch));
       setName('');
       setDescription('');
+      setIncludeMs04(false);
       onClose();
     } catch (err) {
       dispatch(setError(err.message));
@@ -79,6 +86,18 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
             value={description} onChange={(e) => setDescription(e.target.value)}
           />
         </div>
+
+        <label className="flex items-start gap-2.5 p-3 rounded-lg bg-gray-50 border border-gray-100 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={includeMs04}
+            onChange={(e) => setIncludeMs04(e.target.checked)}
+            className="mt-0.5 w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <span className="text-xs text-gray-700 leading-relaxed">
+            Include Milestone 4 (MS-04) — default track is MS-01 to MS-03
+          </span>
+        </label>
 
         {error && (
           <div className="bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-lg text-sm">

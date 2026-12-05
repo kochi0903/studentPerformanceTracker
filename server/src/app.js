@@ -9,6 +9,7 @@ import { createBatchesRouter } from './routes/batches.js';
 import { createAssociatesRouter } from './routes/associates.js';
 import { createSessionsRouter } from './routes/sessions.js';
 import { createWeeklyEntriesRouter } from './routes/weeklyEntries.js';
+import { createAttendanceRouter } from './routes/attendance.js';
 import { createSettingsRouter } from './routes/settings.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
@@ -19,6 +20,7 @@ export function createApp({
   associateModel,
   liveSessionModel,
   weeklyEntryModel,
+  attendanceModel,
   settingsModel,
 } = {}) {
   const app = express();
@@ -46,11 +48,15 @@ export function createApp({
   );
   app.use(
     '/api/batches/:batchId/sessions',
-    createSessionsRouter({ authMiddleware, liveSessionModel })
+    createSessionsRouter({ authMiddleware, liveSessionModel, associateModel })
   );
   app.use(
     '/api/batches/:batchId/weekly-entries',
-    createWeeklyEntriesRouter({ authMiddleware, weeklyEntryModel })
+    createWeeklyEntriesRouter({ authMiddleware, weeklyEntryModel, associateModel })
+  );
+  app.use(
+    '/api/batches/:batchId/attendance',
+    createAttendanceRouter({ authMiddleware, attendanceModel, associateModel })
   );
   app.use('/api/settings', createSettingsRouter({ authMiddleware, settingsModel }));
 

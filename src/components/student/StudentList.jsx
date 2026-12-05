@@ -24,6 +24,7 @@ import {
   setEntries,
   setLoading,
   setError,
+  updateStudentInStore,
   removeStudentsFromStore,
 } from "../../store/studentSlice";
 import {
@@ -32,6 +33,12 @@ import {
   getCurrentRating,
 } from "../../utils/performance";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
+import {
+  ASSOCIATE_STATUS_TABS,
+  filterAssociatesByStatus,
+  filterActiveAssociates,
+  isAssociateActive,
+} from "../../utils/lifecycleFilters";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import BulkAddModal from "./BulkAddModal";
 import StudentDetailDrawer from "./StudentDetailDrawer";
@@ -84,6 +91,7 @@ const StudentList = () => {
   );
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Active");
   const [currentTab, setCurrentTab] = useState("All");
   const [isBulkAddOpen, setIsBulkAddOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -148,9 +156,24 @@ const StudentList = () => {
     [students, entries, viewingWeek, activeBatch, ratingRules],
   );
 
+  const statusCounts = useMemo(
+    () => ({
+      Active: filterAssociatesByStatus(studentStats, "Active").length,
+      Quit: filterAssociatesByStatus(studentStats, "Quit").length,
+      Failed: filterAssociatesByStatus(studentStats, "Failed").length,
+      All: studentStats.length,
+    }),
+    [studentStats],
+  );
+
+  const statusScopedStudents = useMemo(
+    () => filterAssociatesByStatus(studentStats, statusFilter),
+    [studentStats, statusFilter],
+  );
+
   const filteredStudents = useMemo(
     () =>
-      studentStats.filter((s) => {
+      statusScopedStudents.filter((s) => {
         const matchesSearch = s.name
           .toLowerCase()
           .includes(searchQuery.toLowerCase());
@@ -158,19 +181,26 @@ const StudentList = () => {
           currentTab === "All" || s.currentRating === currentTab;
         return matchesSearch && matchesTab;
       }),
-    [studentStats, searchQuery, currentTab],
+    [statusScopedStudents, searchQuery, currentTab],
+  );
+
+  const activeStudentStats = useMemo(
+    () => filterActiveAssociates(studentStats),
+    [studentStats],
   );
 
   const stats = useMemo(
     () => ({
-      total: students.length,
-      stars: studentStats.filter((s) => s.flags.includes("Star Student"))
+      total: activeStudentStats.length,
+      stars: activeStudentStats.filter((s) => s.flags.includes("Star Student"))
         .length,
-      improving: studentStats.filter((s) => s.trend === "Improving").length,
-      support: studentStats.filter((s) => s.flags.includes("Need Support"))
+      improving: activeStudentStats.filter((s) => s.trend === "Improving")
         .length,
+      support: activeStudentStats.filter((s) =>
+        s.flags.includes("Need Support"),
+      ).length,
     }),
-    [students, studentStats],
+    [activeStudentStats],
   );
 
   const handleToggleSelect = (id) =>
@@ -274,11 +304,18 @@ const StudentList = () => {
       <StudentDetailDrawer
         student={selectedStudent}
         entries={entries}
+        activeBatch={activeBatch}
         isOpen={!!selectedStudent}
         onClose={() => setSelectedStudent(null)}
         onRate={(s) => {
           setSelectedStudent(null);
           setRatingStudent(s);
+        }}
+        onStatusUpdated={(updated) => {
+          dispatch(updateStudentInStore(updated));
+          setSelectedStudent((prev) =>
+            prev && prev.id === updated.id ? { ...prev, ...updated } : prev,
+          );
         }}
       />
       <ManualRatingModal
@@ -365,14 +402,47 @@ const StudentList = () => {
 
       {/* Table */}
       <div className="data-table-container mb-24">
+        {/* Lifecycle status filter tabs */}
+        <div className="px-5 pt-3.5 pb-3 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/40">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {ASSOCIATE_STATUS_TABS.map((statusTab) => (
+              <button
+                key={statusTab}
+                onClick={() => setStatusFilter(statusTab)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  statusFilter === statusTab
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "bg-white text-gray-500 border border-gray-200 hover:text-gray-800 hover:bg-gray-50"
+                }`}
+              >
+                <span>{statusTab}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] ${
+                    statusFilter === statusTab
+                      ? "bg-indigo-500 text-white"
+                      : "bg-gray-100 text-gray-500"
+                  }`}
+                >
+                  {statusCounts[statusTab] ?? 0}
+                </span>
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-gray-400 font-medium">
+            Showing {filteredStudents.length} of {statusCounts[statusFilter] ?? 0}{" "}
+            {statusFilter === "All" ? "associates" : `${statusFilter} associates`}
+          </span>
+        </div>
+
         {/* Tabs + Search + Week selector */}
         <div className="px-5 pt-4 flex flex-col lg:flex-row justify-between items-center gap-4 border-b border-gray-100">
           <div className="flex items-center gap-5 w-full lg:w-auto overflow-x-auto scrollbar-hide">
             {TABS.map((tab) => {
               const count =
                 tab === "All"
-                  ? stats.total
-                  : studentStats.filter((s) => s.currentRating === tab).length;
+                  ? statusScopedStudents.length
+                  : statusScopedStudents.filter((s) => s.currentRating === tab)
+                      .length;
               return (
                 <button
                   key={tab}
@@ -509,9 +579,22 @@ const StudentList = () => {
                         .toUpperCase()}
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-gray-900 group-hover:text-indigo-700 transition-colors">
-                        {student.name}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium text-gray-900 group-hover:text-indigo-700 transition-colors">
+                          {student.name}
+                        </p>
+                        {!isAssociateActive(student) && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              student.status === "Failed"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-amber-100 text-amber-700"
+                            }`}
+                          >
+                            {student.status}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-gray-400">
                         {student.id.slice(0, 8).toUpperCase()}
                       </p>
@@ -545,14 +628,16 @@ const StudentList = () => {
                     className="w-20 flex items-center justify-end gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {/* Manual rate button */}
-                    <button
-                      onClick={() => setRatingStudent(student)}
-                      title="Rate manually"
-                      className="p-1.5 text-gray-300 hover:text-indigo-500 hover:bg-indigo-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
-                    >
-                      <Zap size={14} />
-                    </button>
+                    {/* Manual rate button — disabled/hidden for Quit/Failed associates */}
+                    {isAssociateActive(student) && (
+                      <button
+                        onClick={() => setRatingStudent(student)}
+                        title="Rate manually"
+                        className="p-1.5 text-gray-300 hover:text-indigo-500 hover:bg-indigo-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                      >
+                        <Zap size={14} />
+                      </button>
+                    )}
                     <button
                       onClick={() => setStudentToDelete(student)}
                       title="Delete student"

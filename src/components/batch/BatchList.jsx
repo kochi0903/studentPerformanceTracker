@@ -285,6 +285,18 @@ const BatchList = () => {
                         Week {batch.currentWeek}
                       </span>
                     </div>
+                    <div className="flex items-center gap-1 mt-1">
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                        {batch.currentMilestone || "MS-01"}
+                      </span>
+                      {batch.milestones?.some(
+                        (m) => m.code === "MS-04" && m.enabled !== false,
+                      ) && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                          +MS-04
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div
                     className="w-40 text-right flex items-center justify-end gap-1.5"

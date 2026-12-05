@@ -1,8 +1,29 @@
-import React, { useMemo } from "react";
-import { X, TrendingUp, Tag, Zap, MessageSquare, History } from "lucide-react";
+import React, { useMemo, useState, useEffect } from "react";
+import {
+  X,
+  TrendingUp,
+  Tag,
+  Zap,
+  MessageSquare,
+  History,
+  ShieldCheck,
+  Loader2,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSelector } from "react-redux";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
+import {
+  canEditAssessments,
+  canMarkAttendance,
+} from "../../utils/accessRules";
+import { isAssociateActive } from "../../utils/lifecycleFilters";
+import { studentService } from "../../services/studentService";
+
+const STATUS_BADGE_STYLES = {
+  Active: "bg-emerald-100 text-emerald-700",
+  Quit: "bg-amber-100 text-amber-700",
+  Failed: "bg-red-100 text-red-700",
+};
 
 /* ── Rating colour map ──────────────────────────────── */
 const RATING_STYLES = {
@@ -62,7 +83,16 @@ const DrawerSection = ({ icon: Icon, title, children }) => (
 );
 
 /* ── Main component ─────────────────────────────────── */
-const StudentDetailDrawer = ({ student, entries, isOpen, onClose, onRate }) => {
+const StudentDetailDrawer = ({
+  student,
+  entries,
+  activeBatch,
+  isOpen,
+  onClose,
+  onRate,
+  onStatusUpdated,
+}) => {
+  const user = useSelector((state) => state.auth.user);
   const { config } = useSelector((state) => state.settings);
   const ratingRules = useMemo(() => normalizeRatingRules(config), [config]);
   const studentEntries = useMemo(() => {
@@ -71,7 +101,71 @@ const StudentDetailDrawer = ({ student, entries, isOpen, onClose, onRate }) => {
       .sort((a, b) => a.week - b.week);
   }, [entries, student]);
 
+  const enabledMilestones = useMemo(() => {
+    const list = Array.isArray(activeBatch?.milestones)
+      ? activeBatch.milestones
+          .filter((m) => m && m.enabled !== false && m.code)
+          .map((m) => m.code)
+      : [];
+    return list.length > 0 ? list : ["MS-01", "MS-02", "MS-03"];
+  }, [activeBatch]);
+
+  const defaultMilestone = activeBatch?.currentMilestone || enabledMilestones[0] || "MS-01";
+  const currentStatus = student?.status || "Active";
+
+  const [targetStatus, setTargetStatus] = useState(currentStatus);
+  const [milestoneCode, setMilestoneCode] = useState(defaultMilestone);
+  const [statusReason, setStatusReason] = useState("");
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusError, setStatusError] = useState(null);
+
+  useEffect(() => {
+    setTargetStatus(student?.status || "Active");
+    setMilestoneCode(activeBatch?.currentMilestone || enabledMilestones[0] || "MS-01");
+    setStatusReason("");
+    setStatusError(null);
+  }, [student?.id, student?.status, activeBatch?.currentMilestone, enabledMilestones]);
+
+  const canChangeStatus = Boolean(
+    activeBatch?.id &&
+      (canEditAssessments(user, activeBatch.id) ||
+        canMarkAttendance(user, activeBatch.id)),
+  );
+
+  const reversedStatusHistory = useMemo(() => {
+    const history = Array.isArray(student?.statusHistory)
+      ? student.statusHistory
+      : [];
+    return [...history].reverse();
+  }, [student?.statusHistory]);
+
+  const handleSaveStatus = async (e) => {
+    e.preventDefault();
+    if (!student || !activeBatch?.id || !canChangeStatus) return;
+    setStatusSaving(true);
+    setStatusError(null);
+    try {
+      const updated = await studentService.updateAssociateStatus(
+        student.id,
+        {
+          status: targetStatus,
+          reason: statusReason.trim(),
+          milestoneCode,
+        },
+        activeBatch.id,
+      );
+      setStatusReason("");
+      onStatusUpdated?.(updated);
+    } catch (err) {
+      setStatusError(err.message || "Failed to update status");
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
   if (!student) return null;
+
+  const isActive = isAssociateActive(student);
 
   const initials = student.name
     .split(" ")
@@ -110,9 +204,19 @@ const StudentDetailDrawer = ({ student, entries, isOpen, onClose, onRate }) => {
                   {initials}
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-gray-900">
-                    {student.name}
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold text-gray-900">
+                      {student.name}
+                    </h2>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        STATUS_BADGE_STYLES[currentStatus] ||
+                        STATUS_BADGE_STYLES.Active
+                      }`}
+                    >
+                      {currentStatus}
+                    </span>
+                  </div>
                   <p className="text-[11px] text-gray-400 mt-0.5">
                     Enrolled {enrolledDate}
                   </p>
@@ -174,6 +278,129 @@ const StudentDetailDrawer = ({ student, entries, isOpen, onClose, onRate }) => {
                 </div>
               </DrawerSection>
 
+              {/* Lifecycle status controls & audit history */}
+              <DrawerSection icon={ShieldCheck} title="Lifecycle Status">
+                <div className="space-y-4">
+                  {canChangeStatus ? (
+                    <form
+                      onSubmit={handleSaveStatus}
+                      className="p-4 bg-gray-50 rounded-xl border border-gray-100 space-y-3"
+                    >
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                            Status
+                          </label>
+                          <select
+                            aria-label="Associate Lifecycle Status"
+                            value={targetStatus}
+                            onChange={(e) => setTargetStatus(e.target.value)}
+                            disabled={statusSaving}
+                            className="input-field py-1.5 text-xs"
+                          >
+                            <option value="Active">Active</option>
+                            <option value="Quit">Quit</option>
+                            <option value="Failed">Failed</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                            Milestone
+                          </label>
+                          <select
+                            aria-label="Status Milestone"
+                            value={milestoneCode}
+                            onChange={(e) => setMilestoneCode(e.target.value)}
+                            disabled={statusSaving}
+                            className="input-field py-1.5 text-xs"
+                          >
+                            {enabledMilestones.map((code) => (
+                              <option key={code} value={code}>
+                                {code}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                          Reason (optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={statusReason}
+                          onChange={(e) => setStatusReason(e.target.value)}
+                          placeholder="e.g. Left program / Did not clear MS-02"
+                          disabled={statusSaving}
+                          className="input-field py-1.5 text-xs"
+                        />
+                      </div>
+                      {statusError && (
+                        <p className="text-xs text-red-600">{statusError}</p>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={statusSaving || targetStatus === currentStatus}
+                        className="btn-primary w-full py-2 text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"
+                      >
+                        {statusSaving && (
+                          <Loader2 size={13} className="animate-spin" />
+                        )}
+                        Save Status
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-100 text-xs text-gray-500">
+                      Current status:{" "}
+                      <span className="font-semibold text-gray-800">
+                        {currentStatus}
+                      </span>{" "}
+                      (read-only for your role)
+                    </div>
+                  )}
+
+                  <div>
+                    <h4 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">
+                      Status History
+                    </h4>
+                    {reversedStatusHistory.length > 0 ? (
+                      <div className="space-y-2">
+                        {reversedStatusHistory.map((entry, idx) => (
+                          <div
+                            key={`${entry.changedAt || idx}-${idx}`}
+                            className="p-3 bg-white border border-gray-100 rounded-xl text-xs space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-gray-800">
+                                {entry.fromStatus} → {entry.toStatus}
+                              </span>
+                              {entry.milestoneCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                                  {entry.milestoneCode}
+                                </span>
+                              )}
+                            </div>
+                            {entry.reason && (
+                              <p className="text-gray-600">{entry.reason}</p>
+                            )}
+                            <p className="text-[10px] text-gray-400">
+                              {entry.changedByName || "Staff"} ·{" "}
+                              {entry.changedAt
+                                ? new Date(entry.changedAt).toLocaleString()
+                                : "Unknown date"}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-400">
+                        No status transitions recorded.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </DrawerSection>
+
               {/* Feedback notes */}
               <DrawerSection icon={MessageSquare} title="Weekly Feedback">
                 <div className="space-y-3">
@@ -217,7 +444,13 @@ const StudentDetailDrawer = ({ student, entries, isOpen, onClose, onRate }) => {
               </button>
               <button
                 onClick={() => onRate?.(student)}
-                className="btn-primary flex-1 flex items-center justify-center gap-2"
+                disabled={!isActive}
+                title={
+                  isActive
+                    ? "Rate associate"
+                    : "Quit/Failed associates cannot be rated"
+                }
+                className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Zap size={15} /> Rate Now
               </button>

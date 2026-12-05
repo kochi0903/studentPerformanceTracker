@@ -3,10 +3,12 @@ import mongoose from 'mongoose';
 import { verifyFirebaseToken } from '../middleware/auth.js';
 import { requireRole, requireBatchAccess } from '../middleware/rbac.js';
 import LiveSession, { LIVE_SESSION_STATUSES } from '../models/LiveSession.js';
+import Associate from '../models/Associate.js';
 
 export function createSessionsRouter({
   authMiddleware = verifyFirebaseToken,
   liveSessionModel = LiveSession,
+  associateModel = Associate,
 } = {}) {
   const router = Router({ mergeParams: true });
 
@@ -74,11 +76,27 @@ export function createSessionsRouter({
           }
         }
 
+        let activeIds = uniqueIds;
+        if (uniqueIds.length > 0) {
+          const activeAssociates = await associateModel.find({
+            _id: { $in: uniqueIds },
+            batchId,
+            status: 'Active',
+          });
+          const activeSet = new Set(activeAssociates.map((a) => String(a._id)));
+          activeIds = uniqueIds.filter((id) => activeSet.has(id));
+          if (activeIds.length === 0) {
+            return res
+              .status(400)
+              .json({ error: 'No Active associates in presentAssociateIds' });
+          }
+        }
+
         const session = await liveSessionModel.create({
           batchId,
           week: parsedWeek,
           status: 'active',
-          presentAssociateIds: uniqueIds,
+          presentAssociateIds: activeIds,
           createdBy: req.user._id,
         });
 

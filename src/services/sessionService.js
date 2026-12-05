@@ -22,11 +22,15 @@ export const sessionService = {
    * @param {string} batchId
    * @param {string} _ownerId - Ignored on client; server records req.user._id.
    * @param {number} week - The current week number (from batch.currentWeek)
+   * @param {string[]} [presentAssociateIds] - Active associate IDs included in the session pool
    */
-  createSession: async (batchId, _ownerId, week) => {
+  createSession: async (batchId, _ownerId, week, presentAssociateIds) => {
+    const body = Array.isArray(presentAssociateIds)
+      ? { week, presentAssociateIds }
+      : { week };
     const data = await apiRequest(`/api/batches/${batchId}/sessions`, {
       method: 'POST',
-      body: { week },
+      body,
     });
     const session = normalizeSession(data.session);
     if (session?.id) {

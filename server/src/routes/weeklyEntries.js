@@ -3,10 +3,12 @@ import mongoose from 'mongoose';
 import { verifyFirebaseToken } from '../middleware/auth.js';
 import { requireRole, requireBatchAccess } from '../middleware/rbac.js';
 import WeeklyEntry, { WEEKLY_RATINGS } from '../models/WeeklyEntry.js';
+import Associate from '../models/Associate.js';
 
 export function createWeeklyEntriesRouter({
   authMiddleware = verifyFirebaseToken,
   weeklyEntryModel = WeeklyEntry,
+  associateModel = Associate,
 } = {}) {
   const router = Router({ mergeParams: true });
 
@@ -74,6 +76,19 @@ export function createWeeklyEntriesRouter({
 
       if (!WEEKLY_RATINGS.includes(rating)) {
         return res.status(400).json({ error: 'Invalid rating value' });
+      }
+
+      const associate = await associateModel.findOne({
+        _id: resolvedAssociateId,
+        batchId,
+      });
+      if (!associate) {
+        return res.status(404).json({ error: 'Associate not found in batch' });
+      }
+      if (associate.status !== 'Active') {
+        return res
+          .status(400)
+          .json({ error: 'Associate is not Active and cannot be evaluated' });
       }
 
       const resolvedNotes = notes ?? feedback ?? '';

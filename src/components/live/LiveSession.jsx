@@ -21,6 +21,7 @@ import { batchService } from "../../services/batchService";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import { sessionService } from "../../services/sessionService";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
+import { filterActiveAssociates } from "../../utils/lifecycleFilters";
 
 const LiveSession = () => {
   const { batchId } = useParams();
@@ -85,14 +86,17 @@ const LiveSession = () => {
           batchService.getBatchById(batchId),
           studentService.getStudentsByBatch(batchId),
         ]);
+        const activeStudentsData = filterActiveAssociates(studentsData);
         setActiveBatch(batchData);
-        setStudents(studentsData);
+        setStudents(activeStudentsData);
 
-        // Create session document in Firestore
+        // Create session document with Active-only associate pool
+        const activeIds = activeStudentsData.map((s) => s.id);
         const session = await sessionService.createSession(
           batchId,
           user?.uid,
           batchData.currentWeek,
+          activeIds,
         );
         setSessionId(session.id);
 
@@ -117,13 +121,19 @@ const LiveSession = () => {
     };
   }, [batchId, user?.uid]);
 
+  const activeStudents = useMemo(
+    () => filterActiveAssociates(students),
+    [students],
+  );
+
   // Compute eligible students:
+  // - Non-Active (Quit/Failed) associates are always excluded
   // - No entry this week → eligible
   // - Latest entry is 'Need Support' or 'Average' → stays on wheel (eligible)
   // - Latest entry is 'Good' or 'Outstanding' → removed from wheel (ineligible)
   const eligibleStudents = useMemo(() => {
     if (!activeBatch) return [];
-    return students.filter((student) => {
+    return activeStudents.filter((student) => {
       const weekEntries = entries.filter(
         (e) => e.studentId === student.id && e.week === activeBatch.currentWeek,
       );
@@ -134,7 +144,7 @@ const LiveSession = () => {
       )[0];
       return !WHEEL_POP_RATINGS.includes(latest.rating);
     });
-  }, [students, entries, activeBatch]);
+  }, [activeStudents, entries, activeBatch, WHEEL_POP_RATINGS]);
 
   // End session: mark as completed in Firestore then navigate home
   const handleEndSession = async () => {
@@ -318,7 +328,7 @@ const LiveSession = () => {
             Progress
           </p>
           <p className="text-lg font-black text-white tracking-tight">
-            {students.length - eligibleStudents.length} / {students.length}
+            {activeStudents.length - eligibleStudents.length} / {activeStudents.length}
           </p>
         </div>
         <div className="w-12 h-12 rounded-full border-2 border-white/10 flex items-center justify-center relative">
@@ -341,7 +351,10 @@ const LiveSession = () => {
               strokeWidth="3"
               strokeDasharray={125.6}
               strokeDashoffset={
-                125.6 * (eligibleStudents.length / students.length)
+                125.6 *
+                (activeStudents.length > 0
+                  ? eligibleStudents.length / activeStudents.length
+                  : 0)
               }
               className="text-blue-500 transition-all duration-1000"
             />

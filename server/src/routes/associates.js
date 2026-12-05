@@ -2,8 +2,47 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { verifyFirebaseToken } from '../middleware/auth.js';
 import { requireRole, requireBatchAccess } from '../middleware/rbac.js';
-import Associate, { ASSOCIATE_STATUSES } from '../models/Associate.js';
+import Associate, { ASSOCIATE_STATUSES, MAX_STATUS_HISTORY } from '../models/Associate.js';
+import { MILESTONE_CODES } from '../models/Batch.js';
 import WeeklyEntry from '../models/WeeklyEntry.js';
+
+function normalizeMilestoneCode(raw) {
+  if (raw === undefined || raw === null || raw === '') {
+    return { valid: true, value: null };
+  }
+  if (!MILESTONE_CODES.includes(raw)) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: raw };
+}
+
+function applyStatusTransition(associate, { status, reason, milestoneCode, user }) {
+  const normalizedReason = typeof reason === 'string' ? reason.trim() : '';
+  const hasChanged = status !== associate.status;
+
+  if (hasChanged) {
+    const history = Array.isArray(associate.statusHistory) ? [...associate.statusHistory] : [];
+    history.push({
+      fromStatus: associate.status,
+      toStatus: status,
+      reason: normalizedReason,
+      milestoneCode,
+      changedBy: user._id,
+      changedByName: user.name || user.email || '',
+      changedAt: new Date(),
+    });
+    associate.statusHistory = history.slice(-MAX_STATUS_HISTORY);
+    associate.status = status;
+    associate.statusUpdatedAt = new Date();
+  }
+
+  if (reason !== undefined) {
+    associate.statusReason = normalizedReason;
+  }
+  if (milestoneCode !== undefined) {
+    associate.statusMilestone = milestoneCode;
+  }
+}
 
 export function createAssociatesRouter({
   authMiddleware = verifyFirebaseToken,
@@ -204,18 +243,78 @@ export function createAssociatesRouter({
           if (!ASSOCIATE_STATUSES.includes(status)) {
             return res.status(400).json({ error: 'Invalid associate status' });
           }
-          if (status !== associate.status) {
-            associate.status = status;
-            associate.statusUpdatedAt = new Date();
+        }
+
+        const milestoneCheck =
+          statusMilestone !== undefined
+            ? normalizeMilestoneCode(statusMilestone)
+            : { valid: true, value: undefined };
+        if (!milestoneCheck.valid) {
+          return res.status(400).json({ error: 'Invalid statusMilestone' });
+        }
+
+        if (status !== undefined) {
+          applyStatusTransition(associate, {
+            status,
+            reason: statusReason,
+            milestoneCode: milestoneCheck.value,
+            user: req.user,
+          });
+        } else {
+          if (statusReason !== undefined) {
+            associate.statusReason =
+              typeof statusReason === 'string' ? statusReason.trim() : '';
+          }
+          if (milestoneCheck.value !== undefined) {
+            associate.statusMilestone = milestoneCheck.value;
           }
         }
-        if (statusReason !== undefined) {
-          associate.statusReason =
-            typeof statusReason === 'string' ? statusReason : '';
+
+        await associate.save();
+        return res.status(200).json({ associate });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
+  router.patch(
+    '/:associateId/status',
+    requireRole('admin', 'trainer', 'ta'),
+    async (req, res, next) => {
+      try {
+        const { batchId, associateId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(associateId)) {
+          return res.status(400).json({ error: 'Invalid associate ID' });
         }
-        if (statusMilestone !== undefined) {
-          associate.statusMilestone = statusMilestone;
+
+        const { status, reason, statusReason, milestoneCode, statusMilestone } = req.body || {};
+
+        if (!ASSOCIATE_STATUSES.includes(status)) {
+          return res.status(400).json({ error: 'Invalid associate status' });
         }
+
+        const rawMilestone = milestoneCode !== undefined ? milestoneCode : statusMilestone;
+        const milestoneCheck = normalizeMilestoneCode(rawMilestone);
+        if (!milestoneCheck.valid) {
+          return res.status(400).json({ error: 'Invalid milestoneCode' });
+        }
+
+        const associate = await associateModel.findOne({
+          _id: associateId,
+          batchId,
+        });
+        if (!associate) {
+          return res.status(404).json({ error: 'Associate not found' });
+        }
+
+        const rawReason = reason !== undefined ? reason : statusReason;
+        applyStatusTransition(associate, {
+          status,
+          reason: rawReason !== undefined ? rawReason : '',
+          milestoneCode: milestoneCheck.value,
+          user: req.user,
+        });
 
         await associate.save();
         return res.status(200).json({ associate });

@@ -2,8 +2,70 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { verifyFirebaseToken } from '../middleware/auth.js';
 import { ALL_BATCH_ROLES, requireRole, requireBatchAccess } from '../middleware/rbac.js';
-import Batch, { MILESTONE_CODES } from '../models/Batch.js';
+import Batch, { MILESTONE_CODES, buildBatchMilestones } from '../models/Batch.js';
 import User from '../models/User.js';
+
+const CORE_MILESTONES = ['MS-01', 'MS-02', 'MS-03'];
+
+function normalizeMilestonesInput(rawMilestones, includeMs04) {
+  if (rawMilestones === undefined) {
+    return { valid: true, milestones: buildBatchMilestones(Boolean(includeMs04)) };
+  }
+
+  if (!Array.isArray(rawMilestones) || rawMilestones.length === 0) {
+    return { valid: false, error: 'milestones must be a non-empty array' };
+  }
+
+  const seen = new Set();
+  const normalized = [];
+
+  for (let idx = 0; idx < rawMilestones.length; idx += 1) {
+    const item = rawMilestones[idx];
+    const code = typeof item === 'string' ? item.trim() : item?.code;
+
+    if (!MILESTONE_CODES.includes(code)) {
+      return { valid: false, error: `Invalid milestone code: ${code}` };
+    }
+    if (seen.has(code)) {
+      return { valid: false, error: `Duplicate milestone code: ${code}` };
+    }
+    seen.add(code);
+
+    const num = code.split('-')[1]?.replace(/^0+/, '') || String(idx + 1);
+    const label =
+      typeof item === 'object' && typeof item?.label === 'string' && item.label.trim()
+        ? item.label.trim()
+        : `Milestone ${num}`;
+    const order =
+      typeof item === 'object' && Number.isFinite(Number(item?.order))
+        ? Number(item.order)
+        : Number(num);
+    const enabled = typeof item === 'object' ? item?.enabled !== false : true;
+
+    normalized.push({ code, label, order, enabled });
+  }
+
+  if (includeMs04 === true && !seen.has('MS-04')) {
+    normalized.push({ code: 'MS-04', label: 'Milestone 4', order: 4, enabled: true });
+  }
+
+  for (const coreCode of CORE_MILESTONES) {
+    const found = normalized.find((m) => m.code === coreCode && m.enabled !== false);
+    if (!found) {
+      return { valid: false, error: 'MS-01, MS-02, and MS-03 must be enabled' };
+    }
+  }
+
+  normalized.sort((a, b) => a.order - b.order);
+  return { valid: true, milestones: normalized };
+}
+
+function isMilestoneEnabled(milestones, code) {
+  return (
+    Array.isArray(milestones) &&
+    milestones.some((m) => m.code === code && m.enabled !== false)
+  );
+}
 
 export function createBatchesRouter({
   authMiddleware = verifyFirebaseToken,
@@ -44,20 +106,41 @@ export function createBatchesRouter({
 
   router.post('/', requireRole('admin'), async (req, res, next) => {
     try {
-      const { name, description = '', milestones, minTestsForSummary } = req.body || {};
+      const {
+        name,
+        description = '',
+        milestones,
+        includeMs04,
+        currentMilestone,
+        minTestsForSummary,
+      } = req.body || {};
 
       if (typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({ error: 'Batch name is required' });
       }
 
+      const milestoneResult = normalizeMilestonesInput(milestones, includeMs04);
+      if (!milestoneResult.valid) {
+        return res.status(400).json({ error: milestoneResult.error });
+      }
+
       const payload = {
         name: name.trim(),
         description: typeof description === 'string' ? description.trim() : '',
+        milestones: milestoneResult.milestones,
         createdBy: req.user._id,
       };
 
-      if (milestones !== undefined) {
-        payload.milestones = milestones;
+      if (currentMilestone !== undefined) {
+        if (
+          !MILESTONE_CODES.includes(currentMilestone) ||
+          !isMilestoneEnabled(payload.milestones, currentMilestone)
+        ) {
+          return res.status(400).json({
+            error: `currentMilestone '${currentMilestone}' is not enabled in this batch`,
+          });
+        }
+        payload.currentMilestone = currentMilestone;
       }
       if (minTestsForSummary !== undefined) {
         payload.minTestsForSummary = minTestsForSummary;
@@ -82,6 +165,8 @@ export function createBatchesRouter({
           description,
           currentWeek,
           currentMilestone,
+          milestones,
+          includeMs04,
           minTestsForSummary,
           incrementWeek,
         } = req.body || {};
@@ -96,11 +181,37 @@ export function createBatchesRouter({
         if (description !== undefined) {
           setFields.description = typeof description === 'string' ? description.trim() : '';
         }
+        if (milestones !== undefined || includeMs04 !== undefined) {
+          const milestoneResult = normalizeMilestonesInput(milestones, includeMs04);
+          if (!milestoneResult.valid) {
+            return res.status(400).json({ error: milestoneResult.error });
+          }
+          setFields.milestones = milestoneResult.milestones;
+        }
         if (currentMilestone !== undefined) {
           if (!MILESTONE_CODES.includes(currentMilestone)) {
             return res.status(400).json({ error: 'Invalid currentMilestone' });
           }
           setFields.currentMilestone = currentMilestone;
+        }
+
+        if (setFields.currentMilestone !== undefined || setFields.milestones !== undefined) {
+          const existingBatch = await batchModel.findOne({
+            _id: batchId,
+            isArchived: { $ne: true },
+          });
+          if (!existingBatch) {
+            return res.status(404).json({ error: 'Batch not found' });
+          }
+          const resultingMilestones =
+            setFields.milestones ?? existingBatch.milestones ?? buildBatchMilestones(false);
+          const resultingCurrent =
+            setFields.currentMilestone ?? existingBatch.currentMilestone ?? 'MS-01';
+          if (!isMilestoneEnabled(resultingMilestones, resultingCurrent)) {
+            return res.status(400).json({
+              error: `currentMilestone '${resultingCurrent}' is not enabled in this batch`,
+            });
+          }
         }
         if (minTestsForSummary !== undefined) {
           const parsedMin = Number(minTestsForSummary);

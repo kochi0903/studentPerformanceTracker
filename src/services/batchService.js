@@ -15,7 +15,7 @@ export const batchService = {
   /**
    * Create a new batch.
    * @param {string} _ownerId - Ignored on client; server derives owner from verified token.
-   * @param {Object} batchData - The batch details (name, description).
+   * @param {Object} batchData - The batch details (name, description, includeMs04, milestones).
    */
   createBatch: async (_ownerId, batchData) => {
     const data = await apiRequest('/api/batches', {
@@ -62,6 +62,14 @@ export const batchService = {
     });
     return normalizeBatch(data.batch);
   },
+
+  /**
+   * Update the active milestone of a batch.
+   * @param {string} batchId
+   * @param {string} currentMilestone
+   */
+  updateBatchMilestone: async (batchId, currentMilestone) =>
+    batchService.updateBatch(batchId, { currentMilestone }),
 
   /**
    * Atomically increment the current week of a batch.

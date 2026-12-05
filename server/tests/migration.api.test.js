@@ -468,7 +468,12 @@ describe('Phase 3 Wave 1 API Migration: batches, associates, sessions, weekly-en
   });
 
   it('Test 3: /api/batches/:batchId/sessions lifecycle and RBAC', async () => {
-    const assocId = new mongoose.Types.ObjectId().toString();
+    const assoc = await associateModel.create({
+      batchId: IDS.batchA,
+      name: 'Session Active Associate',
+      status: 'Active',
+    });
+    const assocId = assoc._id;
 
     // Manager cannot create session
     const mgrCreate = await request('POST', `/api/batches/${IDS.batchA}/sessions`, {
@@ -513,7 +518,12 @@ describe('Phase 3 Wave 1 API Migration: batches, associates, sessions, weekly-en
   });
 
   it('Test 4: /api/batches/:batchId/weekly-entries upsert, manual entry, week filter, and RBAC', async () => {
-    const assocId = new mongoose.Types.ObjectId().toString();
+    const assoc = await associateModel.create({
+      batchId: IDS.batchA,
+      name: 'Weekly Active Associate',
+      status: 'Active',
+    });
+    const assocId = assoc._id;
     const sessionId = new mongoose.Types.ObjectId().toString();
 
     // Manager rejected on PUT and POST

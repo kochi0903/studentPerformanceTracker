@@ -128,4 +128,26 @@ export const studentService = {
     );
     return normalizeAssociate(data.associate);
   },
+
+  /**
+   * Update an associate's lifecycle status with audit metadata.
+   * @param {string} studentId
+   * @param {Object} statusPayload
+   * @param {string} [batchId]
+   */
+  updateAssociateStatus: async (
+    studentId,
+    { status, reason = '', milestoneCode = null },
+    batchId
+  ) => {
+    const resolvedBatchId = resolveBatchId(batchId);
+    const data = await apiRequest(
+      `/api/batches/${resolvedBatchId}/associates/${studentId}/status`,
+      {
+        method: 'PATCH',
+        body: { status, reason, milestoneCode },
+      }
+    );
+    return normalizeAssociate(data.associate);
+  },
 };
