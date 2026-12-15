@@ -23,6 +23,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { studentService } from "../../services/studentService";
 import {
+  canAddStudents,
   canApproveStudentDrop,
   canDirectDropStudent,
   canManageStudents,
@@ -80,6 +81,7 @@ const StudentList = () => {
     loading: batchLoading,
   } = useSelector((s) => s.batch);
   const canManage = canManageStudents(user, activeBatch);
+  const canAdd = canAddStudents(user, activeBatch);
   const canRequestDrop = canRequestStudentDrop(user, activeBatch);
   const canDirectDrop = canDirectDropStudent(user, activeBatch);
   const canApproveDrop = canApproveStudentDrop(user, activeBatch);
@@ -451,7 +453,7 @@ const StudentList = () => {
             <span>Students</span>
           </nav>
         </div>
-        {canManage && (
+        {canAdd && (
           <button
             onClick={() => setIsBulkAddOpen(true)}
             className="btn-primary flex items-center gap-2"

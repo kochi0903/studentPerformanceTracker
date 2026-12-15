@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    canAddStudents,
     canApproveStudentDrop,
     canCreateBatch,
     canDeleteBatch,
@@ -49,6 +50,7 @@ test('manager can create batches, map staff, edit attendance within 7 days, and 
     assert.equal(canEditAttendanceForDate(manager, sampleBatch, '2026-12-08', '2026-12-15'), true);
     assert.equal(canEditAttendanceForDate(manager, sampleBatch, '2026-12-07', '2026-12-15'), false);
     assert.equal(canManageStudents(manager, sampleBatch), false);
+    assert.equal(canAddStudents(manager, sampleBatch), true);
     assert.equal(canRequestStudentDrop(manager, sampleBatch), false);
     assert.equal(canApproveStudentDrop(manager, sampleBatch), true);
 });
@@ -68,6 +70,7 @@ test('coordinator can view mapped batch, edit attendance within 7 days, and drop
     assert.equal(canEditAttendanceForDate(coord, sampleBatch, '2026-12-08', '2026-12-15'), true);
     assert.equal(canEditAttendanceForDate(coord, sampleBatch, '2026-12-07', '2026-12-15'), false);
     assert.equal(canManageStudents(coord, sampleBatch), false);
+    assert.equal(canAddStudents(coord, sampleBatch), false);
     assert.equal(canRequestStudentDrop(coord, sampleBatch), false);
     assert.equal(canDirectDropStudent(coord, sampleBatch), true);
     assert.equal(canDirectDropStudent(otherCoord, sampleBatch), false);

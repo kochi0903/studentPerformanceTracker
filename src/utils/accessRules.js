@@ -93,6 +93,14 @@ export function canManageStudents(user, batchRecord = null) {
     return false;
 }
 
+export function canAddStudents(user, batchRecord = null) {
+    if (!user) return false;
+    const role = normalizeRole(user);
+    if (role === 'admin' || role === 'manager') return true;
+    if (role === 'trainer') return isMappedTrainer(user, batchRecord);
+    return false;
+}
+
 export function canRequestStudentDrop(user, batchRecord = null) {
     return canManageStudents(user, batchRecord);
 }

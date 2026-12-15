@@ -125,7 +125,7 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
 
-      allow create: if isAuthenticated() && (isAdmin() || isMappedTrainer(request.resource.data.batchId));
+      allow create: if isAuthenticated() && (isAdmin() || isManager() || isMappedTrainer(request.resource.data.batchId));
 
       allow update: if isAuthenticated() && (
         isAdmin()
@@ -149,7 +149,7 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       allow read: if isAuthenticated() && canReadBatch(resource.data.batchId);
       allow delete: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
-      allow create: if isAuthenticated() && (isAdmin() || isMappedTrainer(request.resource.data.batchId));
+      allow create: if isAuthenticated() && (isAdmin() || isManager() || isMappedTrainer(request.resource.data.batchId));
       allow update: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
     }
 
