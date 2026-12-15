@@ -47,8 +47,15 @@ export const batchService = {
       const secondaryTrainerUids = Array.isArray(batchData.secondaryTrainerUids)
         ? [...new Set(batchData.secondaryTrainerUids.filter((uid) => uid && uid !== batchData.primaryTrainerUid))]
         : [];
+      const startDate = batchData.startDate || null;
+      const endDate = batchData.endDate || null;
+      if (startDate && endDate && endDate < startDate) {
+        throw new Error('End date cannot be earlier than start date.');
+      }
       const payload = {
         ...batchData,
+        startDate,
+        endDate,
         primaryTrainerUid: batchData.primaryTrainerUid || null,
         secondaryTrainerUids,
         coordinatorUid: batchData.coordinatorUid || null,
@@ -208,7 +215,38 @@ export const batchService = {
     }
   },
 
-  updateBatchStaff: async (batchId, staffMapping, actor) => {
+  updateBatchDates: async (batchId, { startDate = null, endDate = null }, actor = null) => {
+    if (startDate && endDate && endDate < startDate) {
+      throw new Error('End date cannot be earlier than start date.');
+    }
+
+    try {
+      const batchRef = doc(db, BATCHES_COLLECTION, batchId);
+      await updateDoc(batchRef, {
+        startDate: startDate || null,
+        endDate: endDate || null,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (actor) {
+        await auditService.logAction({
+          actor,
+          action: 'BATCH_DATES_UPDATED',
+          targetType: 'batch',
+          targetId: batchId,
+          batchId,
+          details: { startDate: startDate || null, endDate: endDate || null },
+        });
+      }
+
+      return { startDate: startDate || null, endDate: endDate || null };
+    } catch (error) {
+      console.error('Error updating batch dates:', error);
+      throw error;
+    }
+  },
+
+  updateBatchStaff: async (batchId, staffMapping, actor, changeMeta = null) => {
     const primaryTrainerUid = staffMapping?.primaryTrainerUid || null;
     const coordinatorUid = staffMapping?.coordinatorUid || null;
     const secondaryTrainerUids = Array.isArray(staffMapping?.secondaryTrainerUids)
@@ -230,7 +268,12 @@ export const batchService = {
         targetType: 'batch',
         targetId: batchId,
         batchId,
-        details: { primaryTrainerUid, secondaryTrainerUids, coordinatorUid },
+        details: {
+          primaryTrainerUid,
+          secondaryTrainerUids,
+          coordinatorUid,
+          ...(changeMeta || {}),
+        },
       });
 
       return { primaryTrainerUid, secondaryTrainerUids, coordinatorUid };

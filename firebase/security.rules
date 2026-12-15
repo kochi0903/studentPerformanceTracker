@@ -90,6 +90,12 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin() || isManager();
     }
 
+    // ── Settings (Admin Write, Authenticated Read) ───────────────
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
     // ── Audit Logs (Append-Only, Admin Read) ─────────────────────
     match /auditLogs/{logId} {
       allow read: if isAdmin();
@@ -102,7 +108,12 @@ service cloud.firestore {
       allow read: if isAuthenticated() && canReadBatch(resource.data.batchId);
 
       allow create, update: if isAuthenticated()
-        && (isAdmin() || isMappedTrainer(request.resource.data.batchId))
+        && (
+          isAdmin()
+          || isManager()
+          || isMappedTrainer(request.resource.data.batchId)
+          || isMappedCoordinator(request.resource.data.batchId)
+        )
         && request.resource.data.keys().hasAll(['batchId', 'date', 'records', 'markedBy']);
 
       allow delete: if isAdmin();
@@ -145,8 +156,9 @@ service cloud.firestore {
     // ── Weekly Entries ───────────────────────────────────────────
     match /weeklyEntries/{entryId} {
       function validRating() {
-        return request.resource.data.rating in
-          ['Need Support', 'Average', 'Good', 'Outstanding'];
+        return request.resource.data.rating is string
+          && request.resource.data.rating.size() > 0
+          && request.resource.data.rating.size() <= 60;
       }
 
       function validEntry() {

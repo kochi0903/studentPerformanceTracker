@@ -40,12 +40,49 @@ export function canViewAuditLogs(user) {
     return Boolean(user) && normalizeRole(user) === 'admin';
 }
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const parseDateOnly = (dateStr) => {
+    if (!dateStr) return null;
+    const parsed = new Date(`${String(dateStr).slice(0, 10)}T00:00:00Z`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 export function canEditAttendance(user, batchRecord = null) {
     if (!user) return false;
     const role = normalizeRole(user);
-    if (role === 'admin') return true;
+    if (role === 'admin' || role === 'manager') return true;
     if (role === 'trainer') return isMappedTrainer(user, batchRecord);
+    if (role === 'coordinator') return isMappedCoordinator(user, batchRecord);
     return false;
+}
+
+export function getAttendanceEditWindowDays(user) {
+    const role = normalizeRole(user);
+    if (role === 'admin') return Infinity;
+    if (role === 'manager' || role === 'coordinator') return 7;
+    if (role === 'trainer') return 2;
+    return -1;
+}
+
+export function canEditAttendanceForDate(
+    user,
+    batchRecord = null,
+    targetDate = null,
+    referenceDate = null,
+) {
+    if (!canEditAttendance(user, batchRecord)) return false;
+
+    const role = normalizeRole(user);
+    if (role === 'admin') return true;
+
+    const target = parseDateOnly(targetDate);
+    const ref = parseDateOnly(referenceDate) || parseDateOnly(new Date().toISOString().slice(0, 10));
+    if (!target || !ref) return false;
+
+    const diffDays = Math.floor((ref.getTime() - target.getTime()) / MS_PER_DAY);
+    const maxPastDays = getAttendanceEditWindowDays(user);
+    return diffDays >= 0 && diffDays <= maxPastDays;
 }
 
 export function canManageStudents(user, batchRecord = null) {

@@ -8,6 +8,7 @@ import {
     where,
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebase-config';
+import { canEditAttendanceForDate } from '../utils/accessRules';
 import { auditService } from './auditService';
 
 const ATTENDANCE_COLLECTION = 'attendance';
@@ -44,8 +45,11 @@ export const attendanceService = {
         };
     },
 
-    saveAttendanceForDate: async (batchId, date, records, markedBy, actor = null) => {
+    saveAttendanceForDate: async (batchId, date, records, markedBy, actor = null, batchRecord = null) => {
         const normalizedDate = normalizeDateKey(date);
+        if (actor && batchRecord && !canEditAttendanceForDate(actor, batchRecord, normalizedDate)) {
+            throw new Error('Selected date is outside your allowed attendance editing window.');
+        }
         const recordId = `${batchId}_${normalizedDate}`;
         const attendanceRef = doc(db, ATTENDANCE_COLLECTION, recordId);
 

@@ -8,6 +8,9 @@ import { addBatch, setLoading, setError } from '../../store/batchSlice';
 const CreateBatchModal = ({ isOpen, onClose }) => {
   const [name, setName]               = useState('');
   const [description, setDescription] = useState('');
+  const [startDate, setStartDate]     = useState('');
+  const [endDate, setEndDate]         = useState('');
+  const [localError, setLocalError]   = useState('');
   const user                          = useSelector((s) => s.auth.user);
   const { loading, error }            = useSelector((s) => s.batch);
   const dispatch                      = useDispatch();
@@ -16,18 +19,33 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
     if (loading) return;
     setName('');
     setDescription('');
+    setStartDate('');
+    setEndDate('');
+    setLocalError('');
     onClose();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (startDate && endDate && endDate < startDate) {
+      setLocalError('End date cannot be earlier than start date.');
+      return;
+    }
+    setLocalError('');
     dispatch(setLoading(true));
     try {
-      const newBatch = await batchService.createBatch(user, { name: name.trim(), description: description.trim() });
+      const newBatch = await batchService.createBatch(user, {
+        name: name.trim(),
+        description: description.trim(),
+        startDate: startDate || null,
+        endDate: endDate || null,
+      });
       dispatch(addBatch(newBatch));
       setName('');
       setDescription('');
+      setStartDate('');
+      setEndDate('');
       onClose();
     } catch (err) {
       dispatch(setError(err.message));
@@ -69,6 +87,32 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
           />
         </div>
 
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
+              Start Date
+            </label>
+            <input
+              type="date"
+              className="input-field"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
+              End Date
+            </label>
+            <input
+              type="date"
+              className="input-field"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
+          </div>
+        </div>
+
         <div>
           <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
             Description <span className="text-gray-300 font-normal normal-case tracking-normal">(optional)</span>
@@ -80,9 +124,9 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
           />
         </div>
 
-        {error && (
+        {(localError || error) && (
           <div className="bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-lg text-sm">
-            {error}
+            {localError || error}
           </div>
         )}
 

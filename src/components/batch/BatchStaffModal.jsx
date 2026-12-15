@@ -17,6 +17,9 @@ const BatchStaffModal = ({ isOpen, onClose, batch, onSaved }) => {
     Array.isArray(batch?.secondaryTrainerUids) ? batch.secondaryTrainerUids : [],
   );
   const [coordinatorUid, setCoordinatorUid] = useState(batch?.coordinatorUid || '');
+  const [showChangeReasonPrompt, setShowChangeReasonPrompt] = useState(false);
+  const [changeReason, setChangeReason] = useState('feedback');
+  const [changeNote, setChangeNote] = useState('');
 
   useEffect(() => {
     if (!isOpen || !batch) return;
@@ -55,10 +58,7 @@ const BatchStaffModal = ({ isOpen, onClose, batch, onSaved }) => {
     );
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!batch?.id) return;
-
+  const persistMapping = async (changeMeta = null) => {
     setSaving(true);
     setError('');
     try {
@@ -70,6 +70,7 @@ const BatchStaffModal = ({ isOpen, onClose, batch, onSaved }) => {
           coordinatorUid: coordinatorUid || null,
         },
         user,
+        changeMeta,
       );
       if (onSaved) onSaved(batch.id, mapping);
       onClose();
@@ -78,6 +79,29 @@ const BatchStaffModal = ({ isOpen, onClose, batch, onSaved }) => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!batch?.id) return;
+
+    const previousPrimary = batch.primaryTrainerUid || '';
+    const primaryChanged = Boolean(previousPrimary) && previousPrimary !== (primaryTrainerUid || '');
+
+    if (primaryChanged && !showChangeReasonPrompt) {
+      setShowChangeReasonPrompt(true);
+      return;
+    }
+
+    await persistMapping(
+      primaryChanged
+        ? {
+            previousPrimaryTrainerUid: previousPrimary,
+            primaryTrainerChangeReason: changeReason,
+            primaryTrainerChangeNote: changeNote.trim(),
+          }
+        : null,
+    );
   };
 
   return (
@@ -176,6 +200,29 @@ const BatchStaffModal = ({ isOpen, onClose, batch, onSaved }) => {
           </>
         )}
 
+        {showChangeReasonPrompt && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+            <p className="text-xs font-semibold text-amber-800">
+              Primary trainer changed — why are you updating it?
+            </p>
+            <select
+              value={changeReason}
+              onChange={(e) => setChangeReason(e.target.value)}
+              className="input-field bg-white"
+            >
+              <option value="feedback">Due to trainer feedback / performance</option>
+              <option value="wrongly_mapped">Wrongly mapped earlier</option>
+            </select>
+            <input
+              type="text"
+              value={changeNote}
+              onChange={(e) => setChangeNote(e.target.value)}
+              placeholder="Optional note for audit log…"
+              className="input-field bg-white text-xs"
+            />
+          </div>
+        )}
+
         {error && (
           <div className="bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-lg text-sm">
             {error}
@@ -185,18 +232,24 @@ const BatchStaffModal = ({ isOpen, onClose, batch, onSaved }) => {
         <div className="flex gap-2.5 pt-1">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => (showChangeReasonPrompt ? setShowChangeReasonPrompt(false) : onClose())}
             disabled={saving}
             className="btn-ghost flex-1 disabled:opacity-40"
           >
-            Cancel
+            {showChangeReasonPrompt ? 'Back' : 'Cancel'}
           </button>
           <button
             type="submit"
             disabled={saving || loadingUsers}
             className="btn-primary flex-[2] flex items-center justify-center gap-2"
           >
-            {saving ? <Loader2 className="animate-spin" size={16} /> : 'Save Mapping'}
+            {saving ? (
+              <Loader2 className="animate-spin" size={16} />
+            ) : showChangeReasonPrompt ? (
+              'Confirm & Save Mapping'
+            ) : (
+              'Save Mapping'
+            )}
           </button>
         </div>
       </form>

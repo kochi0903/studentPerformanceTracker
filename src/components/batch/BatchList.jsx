@@ -34,6 +34,7 @@ import {
 import ConfirmationModal from "../common/ConfirmationModal";
 import CreateBatchModal from "./CreateBatchModal";
 import BatchStaffModal from "./BatchStaffModal";
+import Modal from "../common/Modal";
 
 /* ── Summary metric chip ────────────────────────────── */
 const MetricChip = ({ icon: Icon, label, value, accent }) => (
@@ -68,6 +69,11 @@ const BatchList = () => {
   const [batchToDelete, setBatchToDelete] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [staffModalBatch, setStaffModalBatch] = useState(null);
+  const [datesModalBatch, setDatesModalBatch] = useState(null);
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editEndDate, setEditEndDate] = useState("");
+  const [datesError, setDatesError] = useState("");
+  const [savingDates, setSavingDates] = useState(false);
 
   const allowCreate = canCreateBatch(user);
   const allowMapStaff = canMapBatchStaff(user);
@@ -132,6 +138,87 @@ const BatchList = () => {
         batch={staffModalBatch}
         onSaved={(id, mapping) => dispatch(updateBatchInStore({ id, ...mapping }))}
       />
+      <Modal
+        isOpen={!!datesModalBatch}
+        onClose={() => !savingDates && setDatesModalBatch(null)}
+        maxWidth="max-w-md"
+        closeOnBackdrop={!savingDates}
+      >
+        <div className="px-6 py-5 border-b border-gray-100">
+          <h2 className="text-base font-semibold text-gray-900">Edit Batch Dates</h2>
+          <p className="text-xs text-gray-400 mt-0.5">{datesModalBatch?.name}</p>
+        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!datesModalBatch) return;
+            if (editStartDate && editEndDate && editEndDate < editStartDate) {
+              setDatesError("End date cannot be earlier than start date.");
+              return;
+            }
+            setSavingDates(true);
+            setDatesError("");
+            try {
+              const updated = await batchService.updateBatchDates(
+                datesModalBatch.id,
+                { startDate: editStartDate || null, endDate: editEndDate || null },
+                user,
+              );
+              dispatch(updateBatchInStore({ id: datesModalBatch.id, ...updated }));
+              setDatesModalBatch(null);
+            } catch (err) {
+              setDatesError(err.message || "Failed to update batch dates");
+            } finally {
+              setSavingDates(false);
+            }
+          }}
+          className="p-6 space-y-4"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
+                Start Date
+              </label>
+              <input
+                type="date"
+                className="input-field"
+                value={editStartDate}
+                onChange={(e) => setEditStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
+                End Date
+              </label>
+              <input
+                type="date"
+                className="input-field"
+                value={editEndDate}
+                min={editStartDate || undefined}
+                onChange={(e) => setEditEndDate(e.target.value)}
+              />
+            </div>
+          </div>
+          {datesError && (
+            <div className="bg-red-50 border border-red-100 text-red-600 px-3 py-2 rounded-lg text-xs">
+              {datesError}
+            </div>
+          )}
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setDatesModalBatch(null)}
+              disabled={savingDates}
+              className="btn-ghost flex-1"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={savingDates} className="btn-primary flex-[2]">
+              {savingDates ? "Saving…" : "Save Dates"}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 mb-7">
@@ -288,8 +375,10 @@ const BatchList = () => {
                       <p className="text-sm font-medium text-gray-900 group-hover:text-indigo-700 transition-colors">
                         {batch.name}
                       </p>
-                      <p className="text-[11px] text-gray-400 truncate max-w-[200px]">
-                        {batch.description || "No description"}
+                      <p className="text-[11px] text-gray-400 truncate max-w-[240px]">
+                        {batch.startDate || batch.endDate
+                          ? `${batch.startDate || "TBD"} → ${batch.endDate || "TBD"}`
+                          : batch.description || "No description"}
                       </p>
                     </div>
                   </div>
@@ -339,13 +428,27 @@ const BatchList = () => {
                       <Users size={15} />
                     </button>
                     {allowMapStaff && (
-                      <button
-                        onClick={() => setStaffModalBatch(batch)}
-                        title="Map Staff"
-                        className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors duration-150 cursor-pointer"
-                      >
-                        <UserCog size={15} />
-                      </button>
+                      <>
+                        <button
+                          onClick={() => {
+                            setEditStartDate(batch.startDate || "");
+                            setEditEndDate(batch.endDate || "");
+                            setDatesError("");
+                            setDatesModalBatch(batch);
+                          }}
+                          title="Edit Dates"
+                          className="p-2 text-sky-500 hover:bg-sky-50 rounded-lg transition-colors duration-150 cursor-pointer"
+                        >
+                          <Calendar size={15} />
+                        </button>
+                        <button
+                          onClick={() => setStaffModalBatch(batch)}
+                          title="Map Staff"
+                          className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors duration-150 cursor-pointer"
+                        >
+                          <UserCog size={15} />
+                        </button>
+                      </>
                     )}
                     {allowDelete && (
                       <button
