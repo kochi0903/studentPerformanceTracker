@@ -60,6 +60,14 @@ export function canRequestStudentDrop(user, batchRecord = null) {
     return canManageStudents(user, batchRecord);
 }
 
+export function canDirectDropStudent(user, batchRecord = null) {
+    if (!user) return false;
+    const role = normalizeRole(user);
+    if (role === 'admin') return true;
+    if (role === 'coordinator') return isMappedCoordinator(user, batchRecord);
+    return false;
+}
+
 export function canApproveStudentDrop(user, batchRecord = null) {
     if (!user) return false;
     const role = normalizeRole(user);

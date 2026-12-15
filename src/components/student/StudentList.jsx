@@ -24,6 +24,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { studentService } from "../../services/studentService";
 import {
   canApproveStudentDrop,
+  canDirectDropStudent,
   canManageStudents,
   canRequestStudentDrop,
 } from "../../utils/accessRules";
@@ -80,6 +81,7 @@ const StudentList = () => {
   } = useSelector((s) => s.batch);
   const canManage = canManageStudents(user, activeBatch);
   const canRequestDrop = canRequestStudentDrop(user, activeBatch);
+  const canDirectDrop = canDirectDropStudent(user, activeBatch);
   const canApproveDrop = canApproveStudentDrop(user, activeBatch);
   const {
     students,
@@ -311,7 +313,7 @@ const StudentList = () => {
         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-gray-900">
-              Request Student Deactivation
+              {canDirectDrop ? "Drop / Deactivate Student" : "Request Student Deactivation"}
             </h2>
             <p className="text-xs text-gray-400 mt-0.5">{dropStudent?.name}</p>
           </div>
@@ -329,12 +331,21 @@ const StudentList = () => {
             if (!dropStudent) return;
             setDropSubmitting(true);
             try {
-              await studentService.requestStudentDrop(
-                dropStudent.id,
-                { reason: dropReason, note: dropNote },
-                user,
-                activeBatch.id,
-              );
+              if (canDirectDrop) {
+                await studentService.directDropStudent(
+                  dropStudent.id,
+                  { reason: dropReason, note: dropNote },
+                  user,
+                  activeBatch.id,
+                );
+              } else {
+                await studentService.requestStudentDrop(
+                  dropStudent.id,
+                  { reason: dropReason, note: dropNote },
+                  user,
+                  activeBatch.id,
+                );
+              }
               setDropStudent(null);
               setDropNote("");
               await loadData();
@@ -385,7 +396,11 @@ const StudentList = () => {
               disabled={dropSubmitting}
               className="btn-primary flex-[2]"
             >
-              {dropSubmitting ? "Submitting…" : "Submit for Approval"}
+              {dropSubmitting
+                ? "Submitting…"
+                : canDirectDrop
+                  ? "Drop Student"
+                  : "Submit for Approval"}
             </button>
           </div>
         </form>
@@ -692,14 +707,14 @@ const StudentList = () => {
                         </button>
                       </>
                     )}
-                    {canRequestDrop && (!student.status || student.status === "active") && (
+                    {(canDirectDrop || canRequestDrop) && (!student.status || student.status === "active") && (
                       <button
                         onClick={() => {
                           setDropReason("resigned");
                           setDropNote("");
                           setDropStudent(student);
                         }}
-                        title="Request drop / resign"
+                        title={canDirectDrop ? "Drop / deactivate student" : "Request drop / resign"}
                         className="p-1.5 text-gray-300 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                       >
                         <UserX size={14} />

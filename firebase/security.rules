@@ -121,7 +121,15 @@ service cloud.firestore {
         || isMappedTrainer(resource.data.batchId)
         || (
           canApproveDrop(resource.data.batchId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dropApprovedBy', 'dropApprovedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'dropReason',
+            'dropNote',
+            'dropRequestedBy',
+            'dropRequestedAt',
+            'dropApprovedBy',
+            'dropApprovedAt'
+          ])
         )
       );
     }

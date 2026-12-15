@@ -4,6 +4,7 @@ import {
     canApproveStudentDrop,
     canCreateBatch,
     canDeleteBatch,
+    canDirectDropStudent,
     canEditAttendance,
     canManageStudents,
     canMapBatchStaff,
@@ -62,6 +63,8 @@ test('coordinator can view mapped batch read-only and approve drops, but cannot 
     assert.equal(canEditAttendance(coord, sampleBatch), false);
     assert.equal(canManageStudents(coord, sampleBatch), false);
     assert.equal(canRequestStudentDrop(coord, sampleBatch), false);
+    assert.equal(canDirectDropStudent(coord, sampleBatch), true);
+    assert.equal(canDirectDropStudent(otherCoord, sampleBatch), false);
     assert.equal(canApproveStudentDrop(coord, sampleBatch), true);
     assert.equal(canApproveStudentDrop(otherCoord, sampleBatch), false);
 });

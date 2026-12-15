@@ -131,6 +131,42 @@ export const studentService = {
   },
 
   /**
+   * Directly deactivate / drop a student without approval (Coordinator / Admin).
+   */
+  directDropStudent: async (studentId, { reason = 'resigned', note = '' }, actor, batchId = '') => {
+    if (!studentId || !actor?.uid) {
+      throw new Error('Student ID and actor are required');
+    }
+
+    try {
+      const studentRef = doc(db, STUDENTS_COLLECTION, studentId);
+      await updateDoc(studentRef, {
+        status: 'inactive',
+        dropReason: reason,
+        dropNote: note.trim(),
+        dropRequestedBy: actor.uid,
+        dropRequestedAt: serverTimestamp(),
+        dropApprovedBy: actor.uid,
+        dropApprovedAt: serverTimestamp(),
+      });
+
+      await auditService.logAction({
+        actor,
+        action: 'STUDENT_DROPPED_DIRECTLY',
+        targetType: 'student',
+        targetId: studentId,
+        batchId,
+        details: { reason, note: note.trim() },
+      });
+
+      return { status: 'inactive', dropReason: reason, dropNote: note.trim() };
+    } catch (error) {
+      console.error('Error directly dropping student:', error);
+      throw error;
+    }
+  },
+
+  /**
    * Approve or reject a pending student drop request (Coordinator / Manager / Admin).
    */
   resolveStudentDrop: async (studentId, approved, actor, batchId = '') => {
