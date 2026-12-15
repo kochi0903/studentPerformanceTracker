@@ -20,6 +20,7 @@ import { studentService } from "../../services/studentService";
 import { batchService } from "../../services/batchService";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import { sessionService } from "../../services/sessionService";
+import { canManageStudents } from "../../utils/accessRules";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
 
 const LiveSession = () => {
@@ -81,10 +82,12 @@ const LiveSession = () => {
 
     const initSession = async () => {
       try {
-        const [batchData, studentsData] = await Promise.all([
-          batchService.getBatchById(batchId),
-          studentService.getStudentsByBatch(batchId),
-        ]);
+        const batchData = await batchService.getBatchById(batchId);
+        if (!batchData || !canManageStudents(user, batchData)) {
+          navigate("/batches", { replace: true });
+          return;
+        }
+        const studentsData = await studentService.getStudentsByBatch(batchId);
         setActiveBatch(batchData);
         setStudents(studentsData);
 
@@ -124,6 +127,7 @@ const LiveSession = () => {
   const eligibleStudents = useMemo(() => {
     if (!activeBatch) return [];
     return students.filter((student) => {
+      if (student.status === "inactive") return false;
       const weekEntries = entries.filter(
         (e) => e.studentId === student.id && e.week === activeBatch.currentWeek,
       );

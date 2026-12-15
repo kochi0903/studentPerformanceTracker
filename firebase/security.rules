@@ -6,41 +6,132 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function ownsParentBatch(batchId) {
+    function userExists() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return userExists()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role != null
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'trainer';
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && userRole() == 'admin';
+    }
+
+    function isManager() {
+      return isAuthenticated() && userRole() == 'manager';
+    }
+
+    function isMappedTrainer(batchId) {
       let batch = get(/databases/$(database)/documents/batches/$(batchId));
-      return batch != null && batch.data.ownerId == request.auth.uid;
+      return batch != null && (
+        batch.data.primaryTrainerUid == request.auth.uid
+        || (batch.data.secondaryTrainerUids != null && request.auth.uid in batch.data.secondaryTrainerUids)
+        || batch.data.ownerId == request.auth.uid
+      );
+    }
+
+    function isMappedCoordinator(batchId) {
+      let batch = get(/databases/$(database)/documents/batches/$(batchId));
+      return batch != null && batch.data.coordinatorUid == request.auth.uid;
+    }
+
+    function canReadBatch(batchId) {
+      return isAdmin() || isManager() || isMappedTrainer(batchId) || isMappedCoordinator(batchId);
+    }
+
+    function canApproveDrop(batchId) {
+      return isAdmin() || isManager() || isMappedCoordinator(batchId);
     }
 
     // ── Users ────────────────────────────────────────────────────
     match /users/{userId} {
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin() || isManager());
+      allow create: if isAuthenticated()
+        && request.auth.uid == userId
+        && (!('role' in request.resource.data) || request.resource.data.role == 'trainer');
+      allow update: if isAdmin() || (
+        isAuthenticated()
+        && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role
+      );
+      allow delete: if isAdmin();
     }
 
     // ── Batches ──────────────────────────────────────────────────
     match /batches/{batchId} {
-      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && request.resource.data.currentWeek == 1;
+      allow create: if (isAdmin() || isManager())
+        && request.resource.data.currentWeek == 1;
 
-      allow read, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow read: if isAdmin()
+        || isManager()
+        || (isAuthenticated() && (
+          resource.data.primaryTrainerUid == request.auth.uid
+          || (resource.data.secondaryTrainerUids != null && request.auth.uid in resource.data.secondaryTrainerUids)
+          || resource.data.coordinatorUid == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+        ));
 
-      allow update: if isAuthenticated() && resource.data.ownerId == request.auth.uid && request.resource.data.ownerId == request.auth.uid && request.resource.data.currentWeek >= 1 && request.resource.data.currentWeek <= resource.data.currentWeek + 1;
+      allow delete: if isAdmin();
+
+      allow update: if (isAdmin() || isManager() || isMappedTrainer(batchId))
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.currentWeek >= 1
+        && request.resource.data.currentWeek <= resource.data.currentWeek + 1;
+    }
+
+    // ── Legacy Manager Batch Access Matrix ───────────────────────
+    match /batchAccess/{accessId} {
+      allow read: if isAuthenticated() && (isAdmin() || isManager() || resource.data.managerUid == request.auth.uid);
+      allow create, update, delete: if isAdmin() || isManager();
+    }
+
+    // ── Audit Logs (Append-Only, Admin Read) ─────────────────────
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ── Attendance ───────────────────────────────────────────────
+    match /attendance/{attendanceId} {
+      allow read: if isAuthenticated() && canReadBatch(resource.data.batchId);
+
+      allow create, update: if isAuthenticated()
+        && (isAdmin() || isMappedTrainer(request.resource.data.batchId))
+        && request.resource.data.keys().hasAll(['batchId', 'date', 'records', 'markedBy']);
+
+      allow delete: if isAdmin();
     }
 
     // ── Students ─────────────────────────────────────────────────
     match /students/{studentId} {
-      allow read, delete: if isAuthenticated() && ownsParentBatch(resource.data.batchId);
+      allow read: if isAuthenticated() && canReadBatch(resource.data.batchId);
 
-      allow create: if isAuthenticated() && ownsParentBatch(request.resource.data.batchId);
+      allow delete: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
 
-      allow update: if isAuthenticated() && ownsParentBatch(resource.data.batchId) && ownsParentBatch(request.resource.data.batchId);
+      allow create: if isAuthenticated() && (isAdmin() || isMappedTrainer(request.resource.data.batchId));
+
+      allow update: if isAuthenticated() && (
+        isAdmin()
+        || isMappedTrainer(resource.data.batchId)
+        || (
+          canApproveDrop(resource.data.batchId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dropApprovedBy', 'dropApprovedAt'])
+        )
+      );
     }
 
     // ── Sessions ─────────────────────────────────────────────────
     match /sessions/{sessionId} {
-      allow read, delete: if isAuthenticated() && ownsParentBatch(resource.data.batchId);
-
-      allow create: if isAuthenticated() && ownsParentBatch(request.resource.data.batchId);
-
-      allow update: if isAuthenticated() && ownsParentBatch(resource.data.batchId) && ownsParentBatch(request.resource.data.batchId);
+      allow read: if isAuthenticated() && canReadBatch(resource.data.batchId);
+      allow delete: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
+      allow create: if isAuthenticated() && (isAdmin() || isMappedTrainer(request.resource.data.batchId));
+      allow update: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
     }
 
     // ── Weekly Entries ───────────────────────────────────────────
@@ -58,11 +149,14 @@ service cloud.firestore {
         && request.resource.data.week is int;
       }
 
-      allow read, delete: if isAuthenticated() && ownsParentBatch(resource.data.batchId);
-
-      allow create: if isAuthenticated() && ownsParentBatch(request.resource.data.batchId) && validEntry();
-
-      allow update: if isAuthenticated() && ownsParentBatch(resource.data.batchId) && ownsParentBatch(request.resource.data.batchId) && validEntry();
+      allow read: if isAuthenticated() && canReadBatch(resource.data.batchId);
+      allow delete: if isAuthenticated() && (isAdmin() || isMappedTrainer(resource.data.batchId));
+      allow create: if isAuthenticated()
+        && (isAdmin() || isMappedTrainer(request.resource.data.batchId))
+        && validEntry();
+      allow update: if isAuthenticated()
+        && (isAdmin() || isMappedTrainer(resource.data.batchId))
+        && validEntry();
     }
   }
 }

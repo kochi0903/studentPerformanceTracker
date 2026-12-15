@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import {
@@ -10,12 +10,11 @@ import {
   Plus,
   Zap,
   CheckCircle2,
-  AlertCircle,
-  ArrowRight,
   Clock,
   Filter,
   Loader2,
   ClipboardCheck,
+  UserCog,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { batchService } from "../../services/batchService";
@@ -24,9 +23,17 @@ import {
   setActiveBatch,
   setLoading,
   setError,
+  updateBatchInStore,
 } from "../../store/batchSlice";
+import {
+  canCreateBatch,
+  canDeleteBatch,
+  canEditAttendance,
+  canMapBatchStaff,
+} from "../../utils/accessRules";
 import ConfirmationModal from "../common/ConfirmationModal";
 import CreateBatchModal from "./CreateBatchModal";
+import BatchStaffModal from "./BatchStaffModal";
 
 /* ── Summary metric chip ────────────────────────────── */
 const MetricChip = ({ icon: Icon, label, value, accent }) => (
@@ -51,6 +58,7 @@ const MetricChip = ({ icon: Icon, label, value, accent }) => (
 );
 
 const BatchList = () => {
+  const user = useSelector((s) => s.auth.user);
   const { batches, activeBatch, loading } = useSelector((s) => s.batch);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -59,6 +67,11 @@ const BatchList = () => {
   const [currentTab, setCurrentTab] = useState("Active");
   const [batchToDelete, setBatchToDelete] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [staffModalBatch, setStaffModalBatch] = useState(null);
+
+  const allowCreate = canCreateBatch(user);
+  const allowMapStaff = canMapBatchStaff(user);
+  const allowDelete = canDeleteBatch(user);
 
   const filteredBatches = useMemo(
     () =>
@@ -112,6 +125,13 @@ const BatchList = () => {
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
       />
+      <BatchStaffModal
+        key={staffModalBatch?.id || "closed"}
+        isOpen={!!staffModalBatch}
+        onClose={() => setStaffModalBatch(null)}
+        batch={staffModalBatch}
+        onSaved={(id, mapping) => dispatch(updateBatchInStore({ id, ...mapping }))}
+      />
 
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 mb-7">
@@ -128,12 +148,14 @@ const BatchList = () => {
             <span className="text-gray-700">Batches</span>
           </nav>
         </div>
-        <button
-          onClick={() => setIsCreateOpen(true)}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Plus size={15} /> Create New Batch
-        </button>
+        {allowCreate && (
+          <button
+            onClick={() => setIsCreateOpen(true)}
+            className="btn-primary flex items-center gap-2"
+          >
+            <Plus size={15} /> Create New Batch
+          </button>
+        )}
       </div>
 
       {/* Metrics */}
@@ -287,7 +309,7 @@ const BatchList = () => {
                     </div>
                   </div>
                   <div
-                    className="w-40 text-right flex items-center justify-end gap-1.5"
+                    className="w-44 text-right flex items-center justify-end gap-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
@@ -297,13 +319,15 @@ const BatchList = () => {
                     >
                       <ClipboardCheck size={15} />
                     </button>
-                    <button
-                      onClick={() => navigate(`/live/${batch.id}`)}
-                      title="Live Session"
-                      className="p-2 text-amber-500 hover:bg-amber-50 rounded-lg transition-colors duration-150 cursor-pointer"
-                    >
-                      <Zap size={15} />
-                    </button>
+                    {canEditAttendance(user, batch) && (
+                      <button
+                        onClick={() => navigate(`/live/${batch.id}`)}
+                        title="Live Session"
+                        className="p-2 text-amber-500 hover:bg-amber-50 rounded-lg transition-colors duration-150 cursor-pointer"
+                      >
+                        <Zap size={15} />
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         dispatch(setActiveBatch(batch));
@@ -314,13 +338,24 @@ const BatchList = () => {
                     >
                       <Users size={15} />
                     </button>
-                    <button
-                      onClick={() => setBatchToDelete(batch)}
-                      title="Delete"
-                      className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors duration-150 opacity-0 group-hover:opacity-100 cursor-pointer"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {allowMapStaff && (
+                      <button
+                        onClick={() => setStaffModalBatch(batch)}
+                        title="Map Staff"
+                        className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors duration-150 cursor-pointer"
+                      >
+                        <UserCog size={15} />
+                      </button>
+                    )}
+                    {allowDelete && (
+                      <button
+                        onClick={() => setBatchToDelete(batch)}
+                        title="Delete"
+                        className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors duration-150 opacity-0 group-hover:opacity-100 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 </motion.div>
               ))}

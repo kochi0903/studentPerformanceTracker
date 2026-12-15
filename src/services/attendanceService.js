@@ -1,16 +1,14 @@
 import {
-    addDoc,
     collection,
-    doc,
-    getDoc,
     getDocs,
     query,
     serverTimestamp,
     setDoc,
+    doc,
     where,
-    writeBatch,
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebase-config';
+import { auditService } from './auditService';
 
 const ATTENDANCE_COLLECTION = 'attendance';
 
@@ -46,7 +44,7 @@ export const attendanceService = {
         };
     },
 
-    saveAttendanceForDate: async (batchId, date, records, markedBy) => {
+    saveAttendanceForDate: async (batchId, date, records, markedBy, actor = null) => {
         const normalizedDate = normalizeDateKey(date);
         const recordId = `${batchId}_${normalizedDate}`;
         const attendanceRef = doc(db, ATTENDANCE_COLLECTION, recordId);
@@ -76,6 +74,16 @@ export const attendanceService = {
         };
 
         await setDoc(attendanceRef, payload, { merge: true });
+        if (actor) {
+            await auditService.logAction({
+                actor,
+                action: 'ATTENDANCE_SAVED',
+                targetType: 'attendance',
+                targetId: recordId,
+                batchId,
+                details: { date: normalizedDate, summary: payload.summary },
+            });
+        }
         return payload;
     },
 

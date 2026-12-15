@@ -16,9 +16,18 @@ import {
   Filter,
   Zap,
   ChevronDown,
+  UserX,
+  Check,
+  Ban,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { studentService } from "../../services/studentService";
+import {
+  canApproveStudentDrop,
+  canManageStudents,
+  canRequestStudentDrop,
+} from "../../utils/accessRules";
+import Modal from "../common/Modal";
 import {
   setStudents,
   setEntries,
@@ -63,11 +72,15 @@ const MetricChip = ({ icon: Icon, label, value, accent }) => (
 const StudentList = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const user = useSelector((s) => s.auth.user);
   const {
     batches,
     activeBatch,
     loading: batchLoading,
   } = useSelector((s) => s.batch);
+  const canManage = canManageStudents(user, activeBatch);
+  const canRequestDrop = canRequestStudentDrop(user, activeBatch);
+  const canApproveDrop = canApproveStudentDrop(user, activeBatch);
   const {
     students,
     entries,
@@ -91,6 +104,10 @@ const StudentList = () => {
   const [studentToDelete, setStudentToDelete] = useState(null);
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [ratingStudent, setRatingStudent] = useState(null); // student being manually rated
+  const [dropStudent, setDropStudent] = useState(null);
+  const [dropReason, setDropReason] = useState("resigned");
+  const [dropNote, setDropNote] = useState("");
+  const [dropSubmitting, setDropSubmitting] = useState(false);
   const [viewingWeek, setViewingWeek] = useState(activeBatch?.currentWeek ?? 1);
   const searchInputRef = useRef(null);
 
@@ -276,11 +293,103 @@ const StudentList = () => {
         entries={entries}
         isOpen={!!selectedStudent}
         onClose={() => setSelectedStudent(null)}
-        onRate={(s) => {
-          setSelectedStudent(null);
-          setRatingStudent(s);
-        }}
+        onRate={
+          canManage
+            ? (s) => {
+                setSelectedStudent(null);
+                setRatingStudent(s);
+              }
+            : undefined
+        }
       />
+      <Modal
+        isOpen={!!dropStudent}
+        onClose={() => !dropSubmitting && setDropStudent(null)}
+        maxWidth="max-w-md"
+        closeOnBackdrop={!dropSubmitting}
+      >
+        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900">
+              Request Student Deactivation
+            </h2>
+            <p className="text-xs text-gray-400 mt-0.5">{dropStudent?.name}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDropStudent(null)}
+            className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!dropStudent) return;
+            setDropSubmitting(true);
+            try {
+              await studentService.requestStudentDrop(
+                dropStudent.id,
+                { reason: dropReason, note: dropNote },
+                user,
+                activeBatch.id,
+              );
+              setDropStudent(null);
+              setDropNote("");
+              await loadData();
+            } catch (err) {
+              dispatch(setError(err.message));
+            } finally {
+              setDropSubmitting(false);
+            }
+          }}
+          className="p-6 space-y-4"
+        >
+          <div>
+            <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
+              Reason
+            </label>
+            <select
+              value={dropReason}
+              onChange={(e) => setDropReason(e.target.value)}
+              className="input-field"
+            >
+              <option value="resigned">Resigned from batch</option>
+              <option value="milestone_failure">Milestone failure</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
+              Notes
+            </label>
+            <textarea
+              value={dropNote}
+              onChange={(e) => setDropNote(e.target.value)}
+              className="input-field min-h-[80px] resize-none"
+              placeholder="Optional context for coordinator/manager approval…"
+            />
+          </div>
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setDropStudent(null)}
+              disabled={dropSubmitting}
+              className="btn-ghost flex-1"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={dropSubmitting}
+              className="btn-primary flex-[2]"
+            >
+              {dropSubmitting ? "Submitting…" : "Submit for Approval"}
+            </button>
+          </div>
+        </form>
+      </Modal>
       <ManualRatingModal
         student={ratingStudent}
         batchId={activeBatch.id}
@@ -327,12 +436,14 @@ const StudentList = () => {
             <span>Students</span>
           </nav>
         </div>
-        <button
-          onClick={() => setIsBulkAddOpen(true)}
-          className="btn-primary flex items-center gap-2"
-        >
-          <UserPlus size={15} /> Add Students
-        </button>
+        {canManage && (
+          <button
+            onClick={() => setIsBulkAddOpen(true)}
+            className="btn-primary flex items-center gap-2"
+          >
+            <UserPlus size={15} /> Add Students
+          </button>
+        )}
       </div>
 
       {/* Metrics */}
@@ -509,9 +620,21 @@ const StudentList = () => {
                         .toUpperCase()}
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-gray-900 group-hover:text-indigo-700 transition-colors">
-                        {student.name}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium text-gray-900 group-hover:text-indigo-700 transition-colors">
+                          {student.name}
+                        </p>
+                        {student.status === "pending_drop" && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700">
+                            Pending Drop ({student.dropReason || "requested"})
+                          </span>
+                        )}
+                        {student.status === "inactive" && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-200 text-gray-600">
+                            Inactive
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-gray-400">
                         {student.id.slice(0, 8).toUpperCase()}
                       </p>
@@ -542,24 +665,64 @@ const StudentList = () => {
                     </span>
                   </div>
                   <div
-                    className="w-20 flex items-center justify-end gap-1"
+                    className="w-32 flex items-center justify-end gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {/* Manual rate button */}
-                    <button
-                      onClick={() => setRatingStudent(student)}
-                      title="Rate manually"
-                      className="p-1.5 text-gray-300 hover:text-indigo-500 hover:bg-indigo-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
-                    >
-                      <Zap size={14} />
-                    </button>
-                    <button
-                      onClick={() => setStudentToDelete(student)}
-                      title="Delete student"
-                      className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {canApproveDrop && student.status === "pending_drop" && (
+                      <>
+                        <button
+                          onClick={async () => {
+                            await studentService.resolveStudentDrop(student.id, true, user, activeBatch.id);
+                            await loadData();
+                          }}
+                          title="Approve drop"
+                          className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Check size={14} />
+                        </button>
+                        <button
+                          onClick={async () => {
+                            await studentService.resolveStudentDrop(student.id, false, user, activeBatch.id);
+                            await loadData();
+                          }}
+                          title="Reject drop"
+                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Ban size={14} />
+                        </button>
+                      </>
+                    )}
+                    {canRequestDrop && (!student.status || student.status === "active") && (
+                      <button
+                        onClick={() => {
+                          setDropReason("resigned");
+                          setDropNote("");
+                          setDropStudent(student);
+                        }}
+                        title="Request drop / resign"
+                        className="p-1.5 text-gray-300 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                      >
+                        <UserX size={14} />
+                      </button>
+                    )}
+                    {canManage && (
+                      <>
+                        <button
+                          onClick={() => setRatingStudent(student)}
+                          title="Rate manually"
+                          className="p-1.5 text-gray-300 hover:text-indigo-500 hover:bg-indigo-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                        >
+                          <Zap size={14} />
+                        </button>
+                        <button
+                          onClick={() => setStudentToDelete(student)}
+                          title="Delete student"
+                          className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </motion.div>
               ))}

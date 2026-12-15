@@ -13,7 +13,9 @@ import {
   deleteDoc
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebase-config';
+import { normalizeRole } from '../utils/accessRules';
 import { serializeDoc } from '../utils/firestore';
+import { auditService } from './auditService';
 
 const BATCHES_COLLECTION = 'batches';
 const BATCH_ACCESS_COLLECTION = 'batchAccess';
@@ -38,27 +40,42 @@ export const batchService = {
    * @param {string} ownerId - The UID of the trainer.
    * @param {Object} batchData - The batch details (name, description).
    */
-  createBatch: async (ownerId, batchData) => {
+  createBatch: async (actorOrOwnerId, batchData) => {
     try {
-      const docRef = await addDoc(collection(db, BATCHES_COLLECTION), {
+      const actor = typeof actorOrOwnerId === 'object' ? actorOrOwnerId : null;
+      const ownerId = actor?.uid || actorOrOwnerId;
+      const secondaryTrainerUids = Array.isArray(batchData.secondaryTrainerUids)
+        ? [...new Set(batchData.secondaryTrainerUids.filter((uid) => uid && uid !== batchData.primaryTrainerUid))]
+        : [];
+      const payload = {
         ...batchData,
+        primaryTrainerUid: batchData.primaryTrainerUid || null,
+        secondaryTrainerUids,
+        coordinatorUid: batchData.coordinatorUid || null,
+        createdBy: ownerId,
         ownerId,
         currentWeek: 1,
         isArchived: false,
         createdAt: serverTimestamp(),
-        schemaVersion: 1
-      });
-      // Return all fields so the Redux store is immediately consistent
-      // without requiring a refetch. createdAt uses Date.now() as a
-      // serializable stand-in (serverTimestamp() is a sentinel, not a value).
+        schemaVersion: 2
+      };
+
+      const docRef = await addDoc(collection(db, BATCHES_COLLECTION), payload);
+      if (actor) {
+        await auditService.logAction({
+          actor,
+          action: 'BATCH_CREATED',
+          targetType: 'batch',
+          targetId: docRef.id,
+          batchId: docRef.id,
+          details: { name: batchData.name },
+        });
+      }
+
       return {
         id: docRef.id,
-        ...batchData,
-        ownerId,
-        currentWeek: 1,
-        isArchived: false,
+        ...payload,
         createdAt: Date.now(),
-        schemaVersion: 1
       };
     } catch (error) {
       console.error("Error creating batch:", error);
@@ -83,60 +100,58 @@ export const batchService = {
   getBatches: async (userOrOwnerId) => {
     try {
       const user = typeof userOrOwnerId === 'object' ? userOrOwnerId : null;
-      const ownerId = user?.uid || userOrOwnerId;
-      const role = user?.role || 'trainer';
+      const uid = user?.uid || userOrOwnerId;
+      const role = normalizeRole(user);
 
-      if (role === 'admin') {
+      if (role === 'admin' || role === 'manager') {
         return batchService.getAllBatches();
       }
 
-      if (role === 'manager') {
-        const accessSnap = await getDocs(
-          query(
-            collection(db, BATCH_ACCESS_COLLECTION),
-            where('managerUid', '==', ownerId),
-            where('isActive', '==', true),
-          )
-        );
+      if (role === 'coordinator') {
+        const [mappedSnap, legacyAccessSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, BATCHES_COLLECTION),
+              where('coordinatorUid', '==', uid),
+            ),
+          ),
+          getDocs(
+            query(
+              collection(db, BATCH_ACCESS_COLLECTION),
+              where('managerUid', '==', uid),
+              where('isActive', '==', true),
+            ),
+          ),
+        ]);
 
-        const batchIds = accessSnap.docs
+        const legacyIds = legacyAccessSnap.docs
           .map((docSnap) => docSnap.data().batchId)
           .filter(Boolean);
 
-        if (!batchIds.length) return [];
-
-        const batches = await Promise.all(
-          batchIds.map(async (batchId) => {
-            const ref = doc(db, BATCHES_COLLECTION, batchId);
-            const snap = await getDoc(ref);
-            return snap.exists() ? serializeDoc({ id: snap.id, ...snap.data() }) : null;
-          }),
+        const legacyDocs = await Promise.all(
+          legacyIds.map((batchId) => getDoc(doc(db, BATCHES_COLLECTION, batchId))),
         );
 
-        return batches
-          .filter(Boolean)
-          .filter((batch) => batch.isArchived !== true)
-          .sort((a, b) => {
-            const dateA = a.createdAt ? new Date(a.createdAt) : new Date(0);
-            const dateB = b.createdAt ? new Date(b.createdAt) : new Date(0);
-            return dateB - dateA;
-          });
+        const byId = new Map();
+        [...mappedSnap.docs, ...legacyDocs].forEach((docSnap) => {
+          if (docSnap?.exists && docSnap.exists()) {
+            byId.set(docSnap.id, docSnap);
+          }
+        });
+        return serializeBatchDocs([...byId.values()]);
       }
 
-      const q = query(
-        collection(db, BATCHES_COLLECTION),
-        where('ownerId', '==', ownerId)
-      );
+      const [primarySnap, secondarySnap, ownerSnap] = await Promise.all([
+        getDocs(query(collection(db, BATCHES_COLLECTION), where('primaryTrainerUid', '==', uid))),
+        getDocs(query(collection(db, BATCHES_COLLECTION), where('secondaryTrainerUids', 'array-contains', uid))),
+        getDocs(query(collection(db, BATCHES_COLLECTION), where('ownerId', '==', uid))),
+      ]);
 
-      const querySnapshot = await getDocs(q);
-      return querySnapshot.docs
-        .map((docSnap) => serializeDoc({ id: docSnap.id, ...docSnap.data() }))
-        .filter((batch) => batch.isArchived !== true)
-        .sort((a, b) => {
-          const dateA = a.createdAt ? new Date(a.createdAt) : new Date(0);
-          const dateB = b.createdAt ? new Date(b.createdAt) : new Date(0);
-          return dateB - dateA;
-        });
+      const byId = new Map();
+      [...primarySnap.docs, ...secondarySnap.docs, ...ownerSnap.docs].forEach((docSnap) => {
+        byId.set(docSnap.id, docSnap);
+      });
+      return serializeBatchDocs([...byId.values()]);
     } catch (error) {
       console.error('Error fetching batches:', error);
       throw error;
@@ -181,7 +196,6 @@ export const batchService = {
    */
   getBatchById: async (batchId) => {
     try {
-      const { getDoc } = await import('firebase/firestore');
       const batchRef = doc(db, BATCHES_COLLECTION, batchId);
       const batchSnap = await getDoc(batchRef);
       if (batchSnap.exists()) {
@@ -190,6 +204,38 @@ export const batchService = {
       return null;
     } catch (error) {
       console.error("Error fetching batch by ID:", error);
+      throw error;
+    }
+  },
+
+  updateBatchStaff: async (batchId, staffMapping, actor) => {
+    const primaryTrainerUid = staffMapping?.primaryTrainerUid || null;
+    const coordinatorUid = staffMapping?.coordinatorUid || null;
+    const secondaryTrainerUids = Array.isArray(staffMapping?.secondaryTrainerUids)
+      ? [...new Set(staffMapping.secondaryTrainerUids.filter((uid) => uid && uid !== primaryTrainerUid))]
+      : [];
+
+    try {
+      const batchRef = doc(db, BATCHES_COLLECTION, batchId);
+      await updateDoc(batchRef, {
+        primaryTrainerUid,
+        secondaryTrainerUids,
+        coordinatorUid,
+        updatedAt: serverTimestamp(),
+      });
+
+      await auditService.logAction({
+        actor,
+        action: 'BATCH_STAFF_MAPPED',
+        targetType: 'batch',
+        targetId: batchId,
+        batchId,
+        details: { primaryTrainerUid, secondaryTrainerUids, coordinatorUid },
+      });
+
+      return { primaryTrainerUid, secondaryTrainerUids, coordinatorUid };
+    } catch (error) {
+      console.error('Error updating batch staff mapping:', error);
       throw error;
     }
   },

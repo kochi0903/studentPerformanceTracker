@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { X, Plus, Loader2 } from 'lucide-react';
 import Modal from '../common/Modal';
@@ -24,7 +24,7 @@ const CreateBatchModal = ({ isOpen, onClose }) => {
     if (!name.trim()) return;
     dispatch(setLoading(true));
     try {
-      const newBatch = await batchService.createBatch(user.uid, { name: name.trim(), description: description.trim() });
+      const newBatch = await batchService.createBatch(user, { name: name.trim(), description: description.trim() });
       dispatch(addBatch(newBatch));
       setName('');
       setDescription('');

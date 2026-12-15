@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebase-config';
 import { serializeDoc } from '../utils/firestore';
+import { auditService } from './auditService';
 
 const STUDENTS_COLLECTION = 'students';
 const ENTRIES_COLLECTION = 'weeklyEntries';
@@ -34,6 +35,7 @@ export const studentService = {
         batch.set(studentRef, {
           batchId,
           name: name.trim(),
+          status: 'active',
           addedOn: serverTimestamp(),
           tags: [],
           schemaVersion: 1
@@ -90,6 +92,73 @@ export const studentService = {
         .sort((a, b) => (b.week - a.week) || (new Date(b.ratedAt || 0) - new Date(a.ratedAt || 0)));
     } catch (error) {
       console.error('Error fetching weekly entries:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Request student deactivation / drop (resigned or milestone failure).
+   */
+  requestStudentDrop: async (studentId, { reason = 'resigned', note = '' }, actor, batchId = '') => {
+    if (!studentId || !actor?.uid) {
+      throw new Error('Student ID and actor are required');
+    }
+
+    try {
+      const studentRef = doc(db, STUDENTS_COLLECTION, studentId);
+      await updateDoc(studentRef, {
+        status: 'pending_drop',
+        dropReason: reason,
+        dropNote: note.trim(),
+        dropRequestedBy: actor.uid,
+        dropRequestedAt: serverTimestamp(),
+      });
+
+      await auditService.logAction({
+        actor,
+        action: 'STUDENT_DROP_REQUESTED',
+        targetType: 'student',
+        targetId: studentId,
+        batchId,
+        details: { reason, note: note.trim() },
+      });
+
+      return { status: 'pending_drop', dropReason: reason, dropNote: note.trim() };
+    } catch (error) {
+      console.error('Error requesting student drop:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Approve or reject a pending student drop request (Coordinator / Manager / Admin).
+   */
+  resolveStudentDrop: async (studentId, approved, actor, batchId = '') => {
+    if (!studentId || !actor?.uid) {
+      throw new Error('Student ID and actor are required');
+    }
+
+    const nextStatus = approved ? 'inactive' : 'active';
+    try {
+      const studentRef = doc(db, STUDENTS_COLLECTION, studentId);
+      await updateDoc(studentRef, {
+        status: nextStatus,
+        dropApprovedBy: actor.uid,
+        dropApprovedAt: serverTimestamp(),
+      });
+
+      await auditService.logAction({
+        actor,
+        action: approved ? 'STUDENT_DROP_APPROVED' : 'STUDENT_DROP_REJECTED',
+        targetType: 'student',
+        targetId: studentId,
+        batchId,
+        details: { nextStatus },
+      });
+
+      return { status: nextStatus, dropApprovedBy: actor.uid };
+    } catch (error) {
+      console.error('Error resolving student drop:', error);
       throw error;
     }
   },
