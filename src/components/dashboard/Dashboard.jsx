@@ -35,6 +35,7 @@ import {
   getCurrentRating,
 } from "../../utils/performance";
 import { normalizeRatingRules } from "../../utils/ratingConfig";
+import { canCreateBatch, canManageStudents } from "../../utils/accessRules";
 import ConfirmationModal from "../common/ConfirmationModal";
 import CreateBatchModal from "../batch/CreateBatchModal";
 
@@ -100,6 +101,8 @@ const Dashboard = () => {
     batches,
     loading: batchLoading,
   } = useSelector((s) => s.batch);
+  const allowCreateBatch = canCreateBatch(user);
+  const allowManageBatch = canManageStudents(user, activeBatch);
   const {
     students,
     entries,
@@ -387,19 +390,24 @@ const Dashboard = () => {
           No batches yet
         </h2>
         <p className="text-sm text-gray-500 max-w-xs mb-7">
-          Create your first training batch to start tracking student
-          performance.
+          {allowCreateBatch
+            ? "Create your first training batch to start tracking student performance."
+            : "No batches are mapped to your account yet. Ask an admin or manager to assign you."}
         </p>
-        <button
-          onClick={() => setIsCreateBatchOpen(true)}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Plus size={16} /> Create First Batch
-        </button>
-        <CreateBatchModal
-          isOpen={isCreateBatchOpen}
-          onClose={() => setIsCreateBatchOpen(false)}
-        />
+        {allowCreateBatch && (
+          <>
+            <button
+              onClick={() => setIsCreateBatchOpen(true)}
+              className="btn-primary flex items-center gap-2"
+            >
+              <Plus size={16} /> Create First Batch
+            </button>
+            <CreateBatchModal
+              isOpen={isCreateBatchOpen}
+              onClose={() => setIsCreateBatchOpen(false)}
+            />
+          </>
+        )}
       </div>
     );
   }
@@ -441,19 +449,23 @@ const Dashboard = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          <button
-            onClick={() => navigate(`/live/${activeBatch?.id}`)}
-            disabled={!activeBatch}
-            className="btn-primary flex items-center gap-2 flex-1 sm:flex-none justify-center disabled:opacity-30"
-          >
-            <Play size={14} fill="currentColor" /> Start Session
-          </button>
-          <button
-            onClick={() => setIsCreateBatchOpen(true)}
-            className="btn-ghost flex items-center gap-2 flex-1 sm:flex-none justify-center"
-          >
-            <Plus size={14} /> New Batch
-          </button>
+          {allowManageBatch && (
+            <button
+              onClick={() => navigate(`/live/${activeBatch?.id}`)}
+              disabled={!activeBatch}
+              className="btn-primary flex items-center gap-2 flex-1 sm:flex-none justify-center disabled:opacity-30"
+            >
+              <Play size={14} fill="currentColor" /> Start Session
+            </button>
+          )}
+          {allowCreateBatch && (
+            <button
+              onClick={() => setIsCreateBatchOpen(true)}
+              className="btn-ghost flex items-center gap-2 flex-1 sm:flex-none justify-center"
+            >
+              <Plus size={14} /> New Batch
+            </button>
+          )}
           <button className="btn-ghost flex items-center gap-2 flex-1 sm:flex-none justify-center">
             <Bell size={14} /> Alerts
           </button>
@@ -482,13 +494,15 @@ const Dashboard = () => {
               Week {activeBatch?.currentWeek || 1}
             </span>
           </div>
-          <button
-            onClick={() => setIsConfirmWeekOpen(true)}
-            disabled={!activeBatch || batchLoading}
-            className="text-xs font-medium text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            Next Week →
-          </button>
+          {allowManageBatch && (
+            <button
+              onClick={() => setIsConfirmWeekOpen(true)}
+              disabled={!activeBatch || batchLoading}
+              className="text-xs font-medium text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              Next Week →
+            </button>
+          )}
         </div>
       </div>
 

@@ -1,14 +1,14 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
   Layers,
-  PlayCircle,
   Settings,
   LogOut,
   CheckCircle2,
+  ClipboardCheck,
   Menu,
   X,
   Keyboard,
@@ -24,11 +24,21 @@ import KeyboardShortcutsHelp from "../common/KeyboardShortcutsHelp";
 import CreateBatchModal from "../batch/CreateBatchModal";
 import { batchService } from "../../services/batchService";
 import { setBatches, setLoading, setError } from "../../store/batchSlice";
+import { canCreateBatch, canManageStudents, normalizeRole } from "../../utils/accessRules";
+
+const ROLE_BADGE_STYLES = {
+  admin: "bg-rose-50 text-rose-700 border-rose-200",
+  manager: "bg-amber-50 text-amber-700 border-amber-200",
+  coordinator: "bg-sky-50 text-sky-700 border-sky-200",
+  trainer: "bg-emerald-50 text-emerald-700 border-emerald-200",
+};
 
 /* ── Sidebar navigation link ─────────────────────────── */
-const SidebarLink = ({ to, icon: Icon, label, badge, onClick }) => {
+const SidebarLink = ({ to, icon: Icon, label, badge, matchPrefix, onClick }) => {
   const location = useLocation();
-  const isActive = location.pathname === to;
+  const isActive = matchPrefix
+    ? location.pathname.startsWith(matchPrefix)
+    : location.pathname === to;
 
   return (
     <Link
@@ -170,6 +180,13 @@ const SidebarContent = ({
             label="Students"
             onClick={closeMobileMenu}
           />
+          <SidebarLink
+            to={activeBatch ? `/attendance/${activeBatch.id}` : "/batches"}
+            matchPrefix="/attendance"
+            icon={ClipboardCheck}
+            label="Attendance"
+            onClick={closeMobileMenu}
+          />
         </div>
       </div>
 
@@ -184,13 +201,15 @@ const SidebarContent = ({
             label="Settings"
             onClick={closeMobileMenu}
           />
-          <button
-            onClick={onCreateBatch}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors duration-150 cursor-pointer"
-          >
-            <Plus size={18} className="text-indigo-500" />
-            <span className="text-sm font-medium">New Batch</span>
-          </button>
+          {canCreateBatch(user) && (
+            <button
+              onClick={onCreateBatch}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors duration-150 cursor-pointer"
+            >
+              <Plus size={18} className="text-indigo-500" />
+              <span className="text-sm font-medium">New Batch</span>
+            </button>
+          )}
         </div>
       </div>
     </nav>
@@ -212,15 +231,24 @@ const SidebarContent = ({
       </button>
 
       {/* User row */}
-      <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg">
-        <div className="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0">
-          {user?.name?.[0] || "T"}
+      <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-50/70 border border-gray-100">
+        <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0">
+          {(user?.name || user?.email || "U")[0].toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-gray-900 truncate">
-            {user?.name || "Trainer"}
-          </p>
-          <p className="text-[11px] text-gray-400 truncate">{user?.email}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-gray-900 truncate">
+              {user?.name || user?.email || "User"}
+            </p>
+            <span
+              className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold capitalize flex-shrink-0 ${
+                ROLE_BADGE_STYLES[normalizeRole(user)] || ROLE_BADGE_STYLES.trainer
+              }`}
+            >
+              {normalizeRole(user)}
+            </span>
+          </div>
+          <p className="text-[11px] text-gray-400 truncate mt-0.5">{user?.email}</p>
         </div>
       </div>
 
@@ -241,10 +269,9 @@ const SidebarContent = ({
 /* ── Main layout ─────────────────────────────────────── */
 const AppLayout = ({ children, theaterMode = false }) => {
   const user = useSelector((state) => state.auth.user);
-  const { batches, activeBatch } = useSelector((state) => state.batch);
+  const { activeBatch } = useSelector((state) => state.batch);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -286,7 +313,11 @@ const AppLayout = ({ children, theaterMode = false }) => {
     d: () => !theaterMode && navigate("/"),
     b: () => !theaterMode && navigate("/batches"),
     s: () => !theaterMode && navigate("/students"),
-    l: () => !theaterMode && navigate("/sessions"),
+    l: () =>
+      !theaterMode &&
+      activeBatch &&
+      canManageStudents(user, activeBatch) &&
+      navigate(`/live/${activeBatch.id}`),
   });
 
   if (theaterMode) {

@@ -225,168 +225,162 @@ const SettingsPage = () => {
         )}
       </div>
 
-      {/* User & Role Management */}
-      <div className="card p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2.5">
-            <Users size={18} className="text-indigo-500" />
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">
-                User & Role Management
-              </h2>
-              <p className="text-sm text-gray-500 mt-0.5">
-                Assign admin, manager, coordinator, or trainer roles. New signups default to trainer.
-              </p>
+      {isAdmin && (
+        <>
+          {/* User & Role Management */}
+          <div className="card p-6">
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-2.5">
+                <Users size={18} className="text-indigo-500" />
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    User & Role Management
+                  </h2>
+                  <p className="text-sm text-gray-500 mt-0.5">
+                    Assign admin, manager, coordinator, or trainer roles. New signups default to trainer.
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        {!isAdmin ? (
-          <p className="text-sm text-gray-500">
-            Only admins can manage user roles.
-          </p>
-        ) : usersLoading ? (
-          <div className="flex items-center gap-2 text-sm text-gray-500">
-            <Loader2 className="animate-spin" size={15} /> Loading users…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left">
-              <thead>
-                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-[0.22em] text-gray-400">
-                  <th className="py-3 pr-4">User</th>
-                  <th className="py-3 pr-4">Email</th>
-                  <th className="py-3 pr-4">Role</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.length === 0 ? (
-                  <tr>
-                    <td className="py-4 text-sm text-gray-500" colSpan={3}>
-                      No user profiles found.
-                    </td>
-                  </tr>
-                ) : (
-                  users.map((entry) => (
-                    <tr key={entry.id} className="border-b border-gray-100">
-                      <td className="py-3 pr-4 font-medium text-gray-800">
-                        {entry.name || "Unnamed"}
-                      </td>
-                      <td className="py-3 pr-4 text-sm text-gray-500">
-                        {entry.email || entry.id}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <select
-                          value={entry.role || "trainer"}
-                          disabled={updatingUid === entry.id}
-                          onChange={(e) => handleRoleChange(entry.id, e.target.value)}
-                          className="input-field max-w-[160px] capitalize"
-                        >
-                          {VALID_ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
+            {usersLoading ? (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <Loader2 className="animate-spin" size={15} /> Loading users…
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-[10px] uppercase tracking-[0.22em] text-gray-400">
+                      <th className="py-3 pr-4">User</th>
+                      <th className="py-3 pr-4">Email</th>
+                      <th className="py-3 pr-4">Role</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {users.length === 0 ? (
+                      <tr>
+                        <td className="py-4 text-sm text-gray-500" colSpan={3}>
+                          No user profiles found.
+                        </td>
+                      </tr>
+                    ) : (
+                      users.map((entry) => (
+                        <tr key={entry.id} className="border-b border-gray-100">
+                          <td className="py-3 pr-4 font-medium text-gray-800">
+                            {entry.name || "Unnamed"}
+                          </td>
+                          <td className="py-3 pr-4 text-sm text-gray-500">
+                            {entry.email || entry.id}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <select
+                              value={entry.role || "trainer"}
+                              disabled={updatingUid === entry.id}
+                              onChange={(e) => handleRoleChange(entry.id, e.target.value)}
+                              className="input-field max-w-[160px] capitalize"
+                            >
+                              {VALID_ROLES.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      {/* Audit Logs */}
-      <div className="card p-6">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-          <div className="flex items-center gap-2.5">
-            <History size={18} className="text-indigo-500" />
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">Audit Logs</h2>
-              <p className="text-sm text-gray-500 mt-0.5">
-                Immutable activity trail for role changes, batch mapping, attendance, and student drops.
-              </p>
+          {/* Audit Logs */}
+          <div className="card p-6">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+              <div className="flex items-center gap-2.5">
+                <History size={18} className="text-indigo-500" />
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">Audit Logs</h2>
+                  <p className="text-sm text-gray-500 mt-0.5">
+                    Immutable activity trail for role changes, batch mapping, attendance, and student drops.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={logFilter}
+                  onChange={(e) => setLogFilter(e.target.value)}
+                  placeholder="Filter by action or actor…"
+                  className="input-field max-w-xs text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={refreshAdminData}
+                  className="btn-secondary flex items-center gap-1.5 text-xs"
+                >
+                  <RefreshCw size={14} /> Refresh
+                </button>
+              </div>
             </div>
-          </div>
 
-          {isAdmin && (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={logFilter}
-                onChange={(e) => setLogFilter(e.target.value)}
-                placeholder="Filter by action or actor…"
-                className="input-field max-w-xs text-xs"
-              />
-              <button
-                type="button"
-                onClick={refreshAdminData}
-                className="btn-secondary flex items-center gap-1.5 text-xs"
-              >
-                <RefreshCw size={14} /> Refresh
-              </button>
-            </div>
-          )}
-        </div>
-
-        {!isAdmin ? (
-          <p className="text-sm text-gray-500">
-            Only admins can view system audit logs.
-          </p>
-        ) : logsLoading ? (
-          <div className="flex items-center gap-2 text-sm text-gray-500">
-            <Loader2 className="animate-spin" size={15} /> Loading audit logs…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-[0.22em] text-gray-400">
-                  <th className="py-3 pr-4">Time</th>
-                  <th className="py-3 pr-4">Actor</th>
-                  <th className="py-3 pr-4">Action</th>
-                  <th className="py-3 pr-4">Target</th>
-                  <th className="py-3">Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredLogs.length === 0 ? (
-                  <tr>
-                    <td className="py-4 text-sm text-gray-500" colSpan={5}>
-                      No audit logs recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredLogs.map((log) => (
-                    <tr key={log.id} className="border-b border-gray-100 align-top">
-                      <td className="py-3 pr-4 text-xs text-gray-500 whitespace-nowrap">
-                        {log.createdAt ? new Date(log.createdAt).toLocaleString() : "—"}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className="font-medium text-gray-800">{log.actorName}</span>
-                        <span className="ml-1.5 text-[10px] uppercase tracking-wider text-gray-400">
-                          {log.actorRole}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-indigo-600">
-                        {log.action}
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-gray-600">
-                        {log.targetType}:{log.targetId}
-                      </td>
-                      <td className="py-3 text-xs text-gray-500 max-w-xs truncate">
-                        {JSON.stringify(log.details || {})}
-                      </td>
+            {logsLoading ? (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <Loader2 className="animate-spin" size={15} /> Loading audit logs…
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-[10px] uppercase tracking-[0.22em] text-gray-400">
+                      <th className="py-3 pr-4">Time</th>
+                      <th className="py-3 pr-4">Actor</th>
+                      <th className="py-3 pr-4">Action</th>
+                      <th className="py-3 pr-4">Target</th>
+                      <th className="py-3">Details</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {filteredLogs.length === 0 ? (
+                      <tr>
+                        <td className="py-4 text-sm text-gray-500" colSpan={5}>
+                          No audit logs recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredLogs.map((log) => (
+                        <tr key={log.id} className="border-b border-gray-100 align-top">
+                          <td className="py-3 pr-4 text-xs text-gray-500 whitespace-nowrap">
+                            {log.createdAt ? new Date(log.createdAt).toLocaleString() : "—"}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <span className="font-medium text-gray-800">{log.actorName}</span>
+                            <span className="ml-1.5 text-[10px] uppercase tracking-wider text-gray-400">
+                              {log.actorRole}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-xs text-indigo-600">
+                            {log.action}
+                          </td>
+                          <td className="py-3 pr-4 text-xs text-gray-600">
+                            {log.targetType}:{log.targetId}
+                          </td>
+                          <td className="py-3 text-xs text-gray-500 max-w-xs truncate">
+                            {JSON.stringify(log.details || {})}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 };

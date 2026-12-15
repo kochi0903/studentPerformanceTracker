@@ -16,11 +16,16 @@ export const useKeyboardShortcuts = (shortcuts) => {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      // Don't trigger shortcuts if user is typing in an input or textarea
+      // Don't trigger shortcuts if user is typing/selecting in a form control or holding modifiers
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+
       const activeElement = document.activeElement;
-      const isInput = activeElement.tagName === 'INPUT' || 
-                      activeElement.tagName === 'TEXTAREA' || 
-                      activeElement.isContentEditable;
+      const isInput = activeElement?.tagName === 'INPUT' || 
+                      activeElement?.tagName === 'TEXTAREA' || 
+                      activeElement?.tagName === 'SELECT' || 
+                      activeElement?.isContentEditable;
       
       // Allow Escape key to always fire (e.g., to close modals)
       if (isInput && event.key !== 'Escape') {
