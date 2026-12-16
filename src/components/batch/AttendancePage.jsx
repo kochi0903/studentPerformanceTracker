@@ -551,7 +551,14 @@ const AttendancePage = () => {
                       </td>
                     </tr>
                   ) : (
-                    filteredStudentStats.map((row) => (
+                    filteredStudentStats.map((row) => {
+                      const total = row.totalMarked || 0;
+                      const absentPct = total > 0 ? (row.absent / total) * 100 : 0;
+                      const latePct = total > 0 ? (row.late / total) * 100 : 0;
+                      const presentPct = total > 0 ? (row.present / total) * 100 : 0;
+                      const leavePct = total > 0 ? (row.leave / total) * 100 : 0;
+                      const barLabel = `Absent: ${row.absent} · Late: ${row.late} · Present: ${row.present}${row.leave ? ` · Leave: ${row.leave}` : ""}`;
+                      return (
                       <tr key={row.studentId} className="border-b border-gray-100">
                         <td className="py-3 pr-4 font-medium text-gray-800">
                           <div className="flex items-center gap-2">
@@ -570,17 +577,40 @@ const AttendancePage = () => {
                         </td>
                         <td className="py-3 pr-4 text-emerald-700">{row.present}</td>
                         <td className="py-3 pr-4 text-amber-600">{row.late}</td>
-                        <td className="py-3 pr-4 text-indigo-600">{row.leave}</td>
+                        <td className="py-3 pr-4 text-sky-600">{row.leave}</td>
                         <td className="py-3 pr-4 text-rose-600">{row.absent}</td>
                         <td className="py-3 w-48">
                           <div className="flex items-center gap-2">
-                            <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  row.isAtRisk ? "bg-rose-500" : "bg-emerald-500"
-                                }`}
-                                style={{ width: `${row.rate}%` }}
-                              />
+                            <div
+                              role="img"
+                              aria-label={barLabel}
+                              className="flex-1 h-2.5 bg-gray-100 rounded-full overflow-hidden flex"
+                              title={barLabel}
+                            >
+                              {absentPct > 0 && (
+                                <div
+                                  className="h-full bg-rose-500"
+                                  style={{ width: `${absentPct}%` }}
+                                />
+                              )}
+                              {latePct > 0 && (
+                                <div
+                                  className="h-full bg-amber-400"
+                                  style={{ width: `${latePct}%` }}
+                                />
+                              )}
+                              {presentPct > 0 && (
+                                <div
+                                  className="h-full bg-emerald-500"
+                                  style={{ width: `${presentPct}%` }}
+                                />
+                              )}
+                              {leavePct > 0 && (
+                                <div
+                                  className="h-full bg-sky-500"
+                                  style={{ width: `${leavePct}%` }}
+                                />
+                              )}
                             </div>
                             <span className="text-xs font-semibold text-gray-700 w-10 text-right">
                               {row.rate}%
@@ -588,7 +618,8 @@ const AttendancePage = () => {
                           </div>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
