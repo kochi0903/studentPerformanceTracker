@@ -41,6 +41,8 @@ const batchSlice = createSlice({
     addBatch: (state, action) => {
       state.batches = [action.payload, ...state.batches];
       state.activeBatch = action.payload;
+      state.loading = false;
+      state.error = null;
       persistBatchId(action.payload?.id);
     },
     updateBatchInStore: (state, action) => {
